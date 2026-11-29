@@ -73,4 +73,23 @@ class HighWatchTest {
         val rev = listOf(HighBar(1, 10.0, 9.8, 5_000), HighBar(2, 50.0, 49.0, 1_000))
         assertEquals(50.0, HighWatch.splitAdjustedHigh(rev)!!.price, 1e-9)
     }
+
+    @Test fun crossings_upAndDown() {
+        // 高點 100：P1=90 P2=80 P3=70 P4=60 P5=50
+        // 上漲：前收 78、現價 82 → 剛高於 P2(80)
+        val up = HighWatch.crossings(100.0, 82.0, 78.0)
+        assertEquals(listOf("P2"), up.map { it.level.label }); assertEquals(true, up[0].up)
+        // 下跌：前收 82、現價 78 → 剛低於 P2
+        val down = HighWatch.crossings(100.0, 78.0, 82.0)
+        assertEquals(listOf("P2"), down.map { it.level.label }); assertEquals(false, down[0].up)
+        // 跳空下跌穿過兩個技術點
+        assertEquals(listOf("P2", "P3"), HighWatch.crossings(100.0, 68.0, 82.0).map { it.level.label })
+        // 沒穿越、平盤、缺資料
+        assertEquals(0, HighWatch.crossings(100.0, 85.0, 84.0).size)
+        assertEquals(0, HighWatch.crossings(100.0, 80.0, 80.0).size)
+        assertEquals(0, HighWatch.crossings(null, 80.0, 82.0).size)
+        // 剛好等於技術點：上漲到 80 算高於；前收剛好 80 再跌破算低於
+        assertEquals(listOf("P2"), HighWatch.crossings(100.0, 80.0, 79.0).map { it.level.label })
+        assertEquals(listOf("P2"), HighWatch.crossings(100.0, 79.5, 80.0).map { it.level.label })
+    }
 }

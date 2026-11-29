@@ -86,6 +86,7 @@ fun SettingsScreen(vm: AppViewModel, onOpenAlerts: () -> Unit, onOpenManual: () 
             ThemeSection(vm)
             SwipeSection(vm)
             AlertsEntry(vm, onOpenAlerts)
+            SpiderSection(vm)
             SyncSection(vm)
             ExportSection(vm)
             FeeSection(vm)
@@ -535,6 +536,23 @@ private fun SwipeSection(vm: AppViewModel) {
             Switch(checked = enabled, onCheckedChange = { vm.setSwipeNav(it) })
         }
         Hint("開啟時，可在觀察（觀察股票／指數／股票漲跌）、持股／月報酬／圖表（台股／美股）、資產配置（資產配置／CLEC）用手勢左滑或右滑切換；關閉後只能點上方標籤。預設為開啟。")
+    }
+}
+
+/** 蛛網投資通知：開關，預設關閉 */
+@Composable
+private fun SpiderSection(vm: AppViewModel) {
+    val on by vm.spiderNotify.collectAsStateWithLifecycle()
+    Section("蛛網投資通知") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("開啟蛛網投資通知", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Switch(checked = on, onCheckedChange = { vm.setSpiderNotify(it) })
+        }
+        Hint(
+            "依「觀察 → 股票漲跌」清單檢查：先看今天股價是上漲還是下跌；上漲且現價剛高於某個技術點（P1～P5，2 年最高點下跌 10%～50% 的價位）、" +
+                "或下跌且現價剛低於某個技術點時，即時通知一次（同一檔、同一技術點、同一方向，每個交易日只通知一次）。" +
+                "App 開著每次更新報價時檢查，關著時由背景約每 15 分鐘檢查。預設為關閉。"
+        )
     }
 }
 

@@ -73,6 +73,23 @@ object HighWatch {
     fun ratio(price: Double?, high: Double?): Double? =
         if (price != null && high != null && high > 0) price / high * 100 else null
 
+    /** 今天穿越某個技術點：[up] = true 是上漲、剛高於該技術點；false 是下跌、剛低於該技術點 */
+    data class Crossing(val level: DropLevel, val up: Boolean)
+
+    /**
+     * 蛛網投資通知：先看今天是漲還是跌（現價 vs 前一日收盤），再看現價是否剛穿越某個技術點。
+     * - 上漲：前收低於技術點股價，現價 ≥ 技術點股價 → 剛高於
+     * - 下跌：前收 ≥ 技術點股價，現價 < 技術點股價 → 剛低於
+     * 平盤、缺資料時沒有。一天可能同時穿越多個技術點（跳空），每個都回傳。
+     */
+    fun crossings(high: Double?, price: Double?, previousClose: Double?): List<Crossing> {
+        if (high == null || price == null || previousClose == null || previousClose <= 0 || price == previousClose) return emptyList()
+        val up = price > previousClose
+        return dropLevels(high)
+            .filter { if (up) previousClose < it.price && it.price <= price else price < it.price && it.price <= previousClose }
+            .map { Crossing(it, up) }
+    }
+
     /** 技術點：P1～P5 依序是從最高點下跌 10%～50% 的價位 */
     data class DropLevel(val label: String, val dropPct: Int, val price: Double)
 

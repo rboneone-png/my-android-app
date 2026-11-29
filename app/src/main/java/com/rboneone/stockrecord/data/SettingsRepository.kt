@@ -137,6 +137,23 @@ class SettingsRepository(context: Context, userId: String) {
         get() = prefs.getLong(KEY_PLEDGE_ALERT_DAY, -1)
         set(value) = prefs.edit().putLong(KEY_PLEDGE_ALERT_DAY, value).apply()
 
+    private val _spiderNotify = MutableStateFlow(prefs.getBoolean(KEY_SPIDER_NOTIFY, false))
+    /** 蛛網投資通知：股票漲跌清單的股票穿越技術點時通知；預設關閉 */
+    val spiderNotify: StateFlow<Boolean> = _spiderNotify.asStateFlow()
+
+    fun setSpiderNotify(on: Boolean) {
+        prefs.edit().putBoolean(KEY_SPIDER_NOTIFY, on).apply()
+        _spiderNotify.value = on
+    }
+
+    /** 已通知過的蛛網條件（股票、技術點、方向、交易日），同一條件每天只通知一次；只保留當天的 */
+    fun spiderSent(day: Long): Set<String> =
+        (prefs.getStringSet(KEY_SPIDER_SENT, emptySet()) ?: emptySet()).filter { it.endsWith("|$day") }.toSet()
+
+    fun addSpiderSent(key: String, day: Long) {
+        prefs.edit().putStringSet(KEY_SPIDER_SENT, spiderSent(day) + key).apply()
+    }
+
     private val _pledgeIncludeLeveraged = MutableStateFlow(prefs.getBoolean(KEY_PLEDGE_INCLUDE_LEV, true))
     /** 可質押股票總市值是否包含「正二」分類 */
     val pledgeIncludeLeveraged: StateFlow<Boolean> = _pledgeIncludeLeveraged.asStateFlow()
@@ -246,6 +263,8 @@ class SettingsRepository(context: Context, userId: String) {
         private const val KEY_SYNC_DAYS = "sync_days"
         private const val KEY_AUTO_URI = "sync_auto_uri"
         private const val KEY_AUTO_NAME = "sync_auto_name"
+        private const val KEY_SPIDER_NOTIFY = "spider_notify"
+        private const val KEY_SPIDER_SENT = "spider_sent"
         private const val KEY_SYNC_ON_CHANGE = "sync_on_change"
         private const val KEY_LAST_SYNC = "last_sync"
         private const val KEY_LAST_RESULT = "last_sync_result"

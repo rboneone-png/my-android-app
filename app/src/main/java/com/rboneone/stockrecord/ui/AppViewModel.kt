@@ -495,6 +495,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     val pledgeIncludeLeveraged: StateFlow<Boolean> = settingsRepository.pledgeIncludeLeveraged
 
+    val spiderNotify: StateFlow<Boolean> = settingsRepository.spiderNotify
+    fun setSpiderNotify(on: Boolean) {
+        settingsRepository.setSpiderNotify(on)
+        // 開啟後馬上檢查一次
+        if (on) viewModelScope.launch { runCatching { app.alertChecker.check(userId, refresh = false) } }
+    }
+
     fun setPledgeIncludeLeveraged(include: Boolean) = settingsRepository.setPledgeIncludeLeveraged(include)
 
     val pledgeView: StateFlow<PledgeView?> = combine(
