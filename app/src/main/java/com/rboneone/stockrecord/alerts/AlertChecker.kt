@@ -55,7 +55,7 @@ class AlertChecker(private val app: StockApp) {
     }
 
     /**
-     * 蛛網投資通知：蛛網名單清單裡，現價往上到達基準價上方的技術點（賣點）或往下到達下方的技術點（買點）時通知一次，
+     * 網格投資通知：網格名單清單裡，現價往上到達基準價上方的技術點（賣點）或往下到達下方的技術點（買點）時通知一次，
      * 基準價換成剛到達的技術點，要繼續走到下一個技術點才會再提醒（見 HighWatch.spiderStep）。
      * 基準價一開始是開啟時的現價。還沒抓到 2 年最高價的股票略過。
      */
@@ -78,7 +78,7 @@ class AlertChecker(private val app: StockApp) {
             val change = q.price - q.previousClose
             val pct = if (q.previousClose > 0) change / q.previousClose * 100 else 0.0
             val sign = if (change > 0) "+" else ""
-            val title = "蛛網通知：${item.name} ${item.symbol} ${if (sig.up) "上漲到${level.label}（賣點）" else "下跌到${level.label}（買點）"}"
+            val title = "網格通知：${item.name} ${item.symbol} ${if (sig.up) "上漲到${level.label}（賣點）" else "下跌到${level.label}（買點）"}"
             val text = buildString {
                 append("${level.label}（2 年最高點下跌 ${com.rboneone.stockrecord.ui.plainNumber(level.dropPct)}%）股價 ${"%,.2f".format(level.price)}，")
                 append("現價 ${"%,.2f".format(q.price)}，今日 $sign${"%,.2f".format(change)}（$sign${"%.2f".format(pct)}%）")

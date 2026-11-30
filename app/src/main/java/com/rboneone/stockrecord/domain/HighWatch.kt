@@ -73,14 +73,14 @@ object HighWatch {
     fun ratio(price: Double?, high: Double?): Double? =
         if (price != null && high != null && high > 0) price / high * 100 else null
 
-    /** 蛛網通知：到達的技術點，[up] = true 是上漲（賣點）、false 是下跌（買點） */
+    /** 網格通知：到達的技術點，[up] = true 是上漲（賣點）、false 是下跌（買點） */
     data class SpiderSignal(val level: DropLevel, val up: Boolean)
 
     /** [anchor] 是更新後的基準價（要存起來）；[signal] 不為 null 代表要通知 */
     data class SpiderStep(val anchor: Double?, val signal: SpiderSignal?)
 
     /**
-     * 蛛網投資通知（逐級追蹤基準價）：
+     * 網格投資通知（逐級追蹤基準價）：
      * - 基準價一開始是「離現價最近的技術點」；之後每次通知，基準價就換成剛到達的技術點。
      * - 現價往上到達基準價上方的技術點（賣點）、或往下到達基準價下方的技術點（買點）時通知一次；
      *   一次跳過好幾個技術點時，只通知最遠的那一個，基準價換成它。

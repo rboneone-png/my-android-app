@@ -535,21 +535,21 @@ private fun SwipeSection(vm: AppViewModel) {
             Text("左右滑動切換分頁", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Switch(checked = enabled, onCheckedChange = { vm.setSwipeNav(it) })
         }
-        Hint("開啟時，可在觀察（觀察股票／指數／蛛網名單）、持股／月報酬／圖表（台股／美股）、資產配置（資產配置／CLEC）用手勢左滑或右滑切換；關閉後只能點上方標籤。預設為開啟。")
+        Hint("開啟時，可在觀察（觀察股票／指數／網格名單）、持股／月報酬／圖表（台股／美股）、資產配置（資產配置／CLEC）用手勢左滑或右滑切換；關閉後只能點上方標籤。預設為開啟。")
     }
 }
 
-/** 蛛網投資通知：開關，預設關閉 */
+/** 網格投資通知：開關，預設關閉 */
 @Composable
 private fun SpiderSection(vm: AppViewModel) {
     val on by vm.spiderNotify.collectAsStateWithLifecycle()
-    Section("蛛網投資通知") {
+    Section("網格投資通知") {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("開啟蛛網投資通知", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text("開啟網格投資通知", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Switch(checked = on, onCheckedChange = { vm.setSpiderNotify(it) })
         }
         Hint(
-            "依「觀察 → 蛛網名單」清單的技術點 P1～P5（2 年最高點下跌 10%～50% 的價位）追蹤：" +
+            "依「觀察 → 網格名單」清單的技術點 P1～P5（2 年最高點下跌 10%～50% 的價位）追蹤：" +
                 "每檔有一個基準價，開啟時是離現價最近的技術點。現價往上到達上方最近的技術點（賣點）、或往下到達下方最近的技術點（買點）時，通知一次，" +
                 "並把基準價換成剛到達的技術點；要繼續走到下一個技術點才會再提醒，所以在同一個技術點附近小幅來回不會一直通知。" +
                 "一次跳過好幾個技術點時，只通知最遠的那一個。" +

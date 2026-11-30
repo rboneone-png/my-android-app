@@ -13,8 +13,8 @@ android {
         applicationId = "com.rboneone.stockrecord"
         minSdk = 26
         targetSdk = 35
-        versionCode = 103
-        versionName = "3.10.1"
+        versionCode = 104
+        versionName = "3.10.2"
     }
 
     signingConfigs {

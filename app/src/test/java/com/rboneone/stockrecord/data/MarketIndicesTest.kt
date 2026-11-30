@@ -34,7 +34,7 @@ class MarketIndicesTest {
         assertEquals("期貨", f.kind)
         assertTrue(f.taifex && !f.hasHistory)
         assertEquals("期貨・台股", watchSubtitle(Market.TW, "TXF1"))
-        // 有歷史資料的才能用在「蛛網名單」
+        // 有歷史資料的才能用在「網格名單」
         assertTrue(MarketIndices.ALL.filter { it.hasHistory }.none { it.symbol == "TXF1" })
     }
 }

@@ -124,7 +124,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /** v14 → v15：蛛網名單每檔可自訂技術點格數與每格下跌百分比 */
+        /** v14 → v15：網格名單每檔可自訂技術點格數與每格下跌百分比 */
         val MIGRATION_14_15 = object : Migration(14, 15) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `high_watch` ADD COLUMN `levelCount` INTEGER NOT NULL DEFAULT 5")

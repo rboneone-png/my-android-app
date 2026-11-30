@@ -138,7 +138,7 @@ class SettingsRepository(context: Context, userId: String) {
         set(value) = prefs.edit().putLong(KEY_PLEDGE_ALERT_DAY, value).apply()
 
     private val _spiderNotify = MutableStateFlow(prefs.getBoolean(KEY_SPIDER_NOTIFY, false))
-    /** 蛛網投資通知：蛛網名單清單的股票穿越技術點時通知；預設關閉 */
+    /** 網格投資通知：網格名單清單的股票穿越技術點時通知；預設關閉 */
     val spiderNotify: StateFlow<Boolean> = _spiderNotify.asStateFlow()
 
     fun setSpiderNotify(on: Boolean) {
@@ -147,7 +147,7 @@ class SettingsRepository(context: Context, userId: String) {
         _spiderNotify.value = on
     }
 
-    /** 蛛網通知每檔股票目前的基準價：存成「股票id|價格」 */
+    /** 網格通知每檔股票目前的基準價：存成「股票id|價格」 */
     fun spiderAnchor(itemId: Long): Double? {
         val prefix = "$itemId|"
         return (prefs.getStringSet(KEY_SPIDER_ANCHORS, emptySet()) ?: emptySet())
@@ -160,7 +160,7 @@ class SettingsRepository(context: Context, userId: String) {
         prefs.edit().putStringSet(KEY_SPIDER_ANCHORS, if (price == null) rest else rest + (prefix + price)).apply()
     }
 
-    /** 重新開啟蛛網通知時清掉基準價，從目前價格重新開始 */
+    /** 重新開啟網格通知時清掉基準價，從目前價格重新開始 */
     fun clearSpiderAnchors() { prefs.edit().remove(KEY_SPIDER_ANCHORS).apply() }
 
     private val _pledgeIncludeLeveraged = MutableStateFlow(prefs.getBoolean(KEY_PLEDGE_INCLUDE_LEV, true))

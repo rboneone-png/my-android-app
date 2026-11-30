@@ -37,7 +37,7 @@ data class BackupData(
     /** 庫存股自訂順序 */
     val holdingOrder: Map<Market, List<String>> = emptyMap(),
     val watchlist: List<WatchItem> = emptyList(),
-    /** 蛛網名單清單（不含抓到的最高價，還原後重新抓） */
+    /** 網格名單清單（不含抓到的最高價，還原後重新抓） */
     val highWatch: List<HighWatchItem> = emptyList(),
     /** 帳務管理的現金存入／領出 */
     val cashFlows: List<CashFlow> = emptyList(),
@@ -59,7 +59,7 @@ data class BackupData(
     val addonTranches: Double = 0.0,
     /** 加減碼的手動投入資金（null 表示自動） */
     val addonInvested: Double? = null,
-    /** 蛛網投資通知開關（舊版備份沒有，視為關閉） */
+    /** 網格投資通知開關（舊版備份沒有，視為關閉） */
     val spiderNotify: Boolean = false,
 )
 
