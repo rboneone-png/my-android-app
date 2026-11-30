@@ -143,8 +143,44 @@ class SettingsRepository(context: Context, userId: String) {
 
     fun setSpiderNotify(on: Boolean) {
         prefs.edit().putBoolean(KEY_SPIDER_NOTIFY, on).apply()
+        if (on && !_spiderNotify.value) clearSpiderZones()
         _spiderNotify.value = on
     }
+
+    private val _spiderBuffer = MutableStateFlow(prefs.double(KEY_SPIDER_BUFFER, DEFAULT_SPIDER_BUFFER_PCT))
+    /** 蛛網投資通知的緩衝（%）：現價要超過技術點這麼多才算穿越，預設 2% */
+    val spiderBuffer: StateFlow<Double> = _spiderBuffer.asStateFlow()
+
+    fun setSpiderBuffer(pct: Double) {
+        val v = pct.coerceIn(0.0, MAX_SPIDER_BUFFER_PCT)
+        prefs.edit().putString(KEY_SPIDER_BUFFER, v.toString()).apply()
+        _spiderBuffer.value = v
+    }
+
+    /** 每檔股票、每個技術點目前在上方（U）或下方（D）：存成「股票id|技術點|U」 */
+    fun spiderZone(itemId: Long, label: String): com.rboneone.stockrecord.domain.HighWatch.Zone? {
+        val prefix = "$itemId|$label|"
+        val e = (prefs.getStringSet(KEY_SPIDER_ZONES, emptySet()) ?: emptySet()).firstOrNull { it.startsWith(prefix) } ?: return null
+        return when (e.removePrefix(prefix)) {
+            "U" -> com.rboneone.stockrecord.domain.HighWatch.Zone.ABOVE
+            "D" -> com.rboneone.stockrecord.domain.HighWatch.Zone.BELOW
+            else -> null
+        }
+    }
+
+    fun setSpiderZone(itemId: Long, label: String, zone: com.rboneone.stockrecord.domain.HighWatch.Zone?) {
+        val prefix = "$itemId|$label|"
+        val rest = (prefs.getStringSet(KEY_SPIDER_ZONES, emptySet()) ?: emptySet()).filterNot { it.startsWith(prefix) }.toSet()
+        val next = when (zone) {
+            com.rboneone.stockrecord.domain.HighWatch.Zone.ABOVE -> rest + (prefix + "U")
+            com.rboneone.stockrecord.domain.HighWatch.Zone.BELOW -> rest + (prefix + "D")
+            null -> rest
+        }
+        prefs.edit().putStringSet(KEY_SPIDER_ZONES, next).apply()
+    }
+
+    /** 重新開啟蛛網通知時清掉記錄的位置，從目前價格重新開始 */
+    fun clearSpiderZones() { prefs.edit().remove(KEY_SPIDER_ZONES).apply() }
 
     /** 已通知過的蛛網條件（股票、技術點、方向、交易日），同一條件每天只通知一次；只保留當天的 */
     fun spiderSent(day: Long): Set<String> =
@@ -265,6 +301,10 @@ class SettingsRepository(context: Context, userId: String) {
         private const val KEY_AUTO_NAME = "sync_auto_name"
         private const val KEY_SPIDER_NOTIFY = "spider_notify"
         private const val KEY_SPIDER_SENT = "spider_sent"
+        private const val KEY_SPIDER_BUFFER = "spider_buffer"
+        private const val KEY_SPIDER_ZONES = "spider_zones"
+        const val DEFAULT_SPIDER_BUFFER_PCT = 2.0
+        const val MAX_SPIDER_BUFFER_PCT = 20.0
         private const val KEY_SYNC_ON_CHANGE = "sync_on_change"
         private const val KEY_LAST_SYNC = "last_sync"
         private const val KEY_LAST_RESULT = "last_sync_result"

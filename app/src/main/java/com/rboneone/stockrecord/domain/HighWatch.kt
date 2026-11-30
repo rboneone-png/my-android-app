@@ -73,21 +73,41 @@ object HighWatch {
     fun ratio(price: Double?, high: Double?): Double? =
         if (price != null && high != null && high > 0) price / high * 100 else null
 
-    /** 今天穿越某個技術點：[up] = true 是上漲、剛高於該技術點；false 是下跌、剛低於該技術點 */
-    data class Crossing(val level: DropLevel, val up: Boolean)
+    /** 股價相對某個技術點所在的一側：[ABOVE] 在技術點上方（已超過緩衝）、[BELOW] 在下方（已超過緩衝） */
+    enum class Zone { ABOVE, BELOW }
 
     /**
-     * 蛛網投資通知：先看今天是漲還是跌（現價 vs 前一日收盤），再看現價是否剛穿越某個技術點。
-     * - 上漲：前收低於技術點股價，現價 ≥ 技術點股價 → 剛高於
-     * - 下跌：前收 ≥ 技術點股價，現價 < 技術點股價 → 剛低於
-     * 平盤、缺資料時沒有。一天可能同時穿越多個技術點（跳空），每個都回傳。
+     * 蛛網投資通知的一個技術點在這次檢查的結果。
+     * @property zone 更新後的所在一側（要存起來，下次檢查用）
+     * @property notifyUp 要通知：true＝上漲、剛高於技術點；false＝下跌、剛低於；null＝不通知
      */
-    fun crossings(high: Double?, price: Double?, previousClose: Double?): List<Crossing> {
-        if (high == null || price == null || previousClose == null || previousClose <= 0 || price == previousClose) return emptyList()
-        val up = price > previousClose
-        return dropLevels(high)
-            .filter { if (up) previousClose < it.price && it.price <= price else price < it.price && it.price <= previousClose }
-            .map { Crossing(it, up) }
+    data class SpiderStep(val zone: Zone?, val notifyUp: Boolean?)
+
+    /**
+     * 蛛網投資通知（緩衝帶＋遲滯）：
+     * - 現價要超過技術點「緩衝」才算穿越：上漲要 ≥ 技術點 ×（1＋緩衝）、下跌要 ≤ 技術點 ×（1−緩衝）；
+     *   在緩衝帶裡面（技術點上下各一個緩衝）不算，也不改變狀態。
+     * - 通知過之後，要反方向超過緩衝（離開緩衝帶到另一側）才會再通知，所以在技術點附近小幅來回不會一直通知。
+     * - 第一次看到這個技術點（[zone] 為 null）：只在「今天才穿越」時通知（上漲：前收低於技術點；下跌：前收不低於技術點），
+     *   否則只記錄目前在哪一側，不通知。
+     * [buffer] 是比例，例如 0.02 代表 2%。
+     */
+    fun spiderStep(zone: Zone?, price: Double?, previousClose: Double?, level: Double, buffer: Double): SpiderStep {
+        if (price == null || level <= 0) return SpiderStep(zone, null)
+        val b = buffer.coerceAtLeast(0.0)
+        return when {
+            price >= level * (1 + b) -> when (zone) {
+                Zone.ABOVE -> SpiderStep(Zone.ABOVE, null)
+                Zone.BELOW -> SpiderStep(Zone.ABOVE, true)
+                null -> SpiderStep(Zone.ABOVE, if (previousClose != null && previousClose > 0 && previousClose < level) true else null)
+            }
+            price <= level * (1 - b) -> when (zone) {
+                Zone.BELOW -> SpiderStep(Zone.BELOW, null)
+                Zone.ABOVE -> SpiderStep(Zone.BELOW, false)
+                null -> SpiderStep(Zone.BELOW, if (previousClose != null && previousClose >= level) false else null)
+            }
+            else -> SpiderStep(zone, null)
+        }
     }
 
     /** 技術點：P1～P5 依序是從最高點下跌 10%～50% 的價位 */
