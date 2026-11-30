@@ -3,7 +3,7 @@ package com.rboneone.stockrecord.data
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-/** 「股票漲跌」清單：比較現價與近 2 年的最高價 */
+/** 「蛛網名單」清單：比較現價與近 2 年的最高價 */
 @Entity(tableName = "high_watch")
 data class HighWatchItem(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

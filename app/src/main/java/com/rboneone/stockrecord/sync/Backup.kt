@@ -37,7 +37,7 @@ data class BackupData(
     /** 庫存股自訂順序 */
     val holdingOrder: Map<Market, List<String>> = emptyMap(),
     val watchlist: List<WatchItem> = emptyList(),
-    /** 股票漲跌清單（不含抓到的最高價，還原後重新抓） */
+    /** 蛛網名單清單（不含抓到的最高價，還原後重新抓） */
     val highWatch: List<HighWatchItem> = emptyList(),
     /** 帳務管理的現金存入／領出 */
     val cashFlows: List<CashFlow> = emptyList(),

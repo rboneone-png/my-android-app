@@ -67,7 +67,7 @@ import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
-private enum class WatchTab(val label: String) { STOCKS("觀察股票"), INDEX("指數"), HIGH("股票漲跌") }
+private enum class WatchTab(val label: String) { STOCKS("觀察股票"), INDEX("指數"), HIGH("蛛網名單") }
 
 @Composable
 fun WatchlistScreen(vm: AppViewModel) {

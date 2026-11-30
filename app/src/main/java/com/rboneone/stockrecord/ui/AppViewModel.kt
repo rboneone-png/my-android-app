@@ -553,7 +553,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { watchDao.reorder(ids) }
     }
 
-    // ---- 股票漲跌（現價與近 2 年最高價） ----
+    // ---- 蛛網名單（現價與近 2 年最高價） ----
 
     val highWatch: StateFlow<List<HighWatchItem>> = highWatchDao.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

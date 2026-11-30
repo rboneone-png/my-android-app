@@ -138,7 +138,7 @@ class SettingsRepository(context: Context, userId: String) {
         set(value) = prefs.edit().putLong(KEY_PLEDGE_ALERT_DAY, value).apply()
 
     private val _spiderNotify = MutableStateFlow(prefs.getBoolean(KEY_SPIDER_NOTIFY, false))
-    /** 蛛網投資通知：股票漲跌清單的股票穿越技術點時通知；預設關閉 */
+    /** 蛛網投資通知：蛛網名單清單的股票穿越技術點時通知；預設關閉 */
     val spiderNotify: StateFlow<Boolean> = _spiderNotify.asStateFlow()
 
     fun setSpiderNotify(on: Boolean) {

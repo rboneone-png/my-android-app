@@ -65,7 +65,7 @@ import java.time.format.DateTimeFormatter
 
 private val HIGH_DATE = DateTimeFormatter.ofPattern("yyyy/MM/dd")
 
-/** 「股票漲跌」：現價與近 2 年最高價的比較，漲跌幅 = 現價 ÷ 最高價 × 100% */
+/** 「蛛網名單」：現價與近 2 年最高價的比較，漲跌幅 = 現價 ÷ 最高價 × 100% */
 @Composable
 fun HighWatchTab(vm: AppViewModel, refreshSeconds: Int) {
     val list by vm.highWatch.collectAsStateWithLifecycle()
@@ -162,7 +162,7 @@ fun HighWatchTab(vm: AppViewModel, refreshSeconds: Int) {
         AlertDialog(
             onDismissRequest = { removing = null },
             title = { Text("${item.name} ${item.symbol}") },
-            text = { Text("要從股票漲跌清單中移除嗎？") },
+            text = { Text("要從蛛網名單清單中移除嗎？") },
             confirmButton = {
                 TextButton(onClick = { vm.removeHighWatch(item); removing = null }) {
                     Text("移除", color = MaterialTheme.colorScheme.error)
@@ -289,7 +289,7 @@ private fun AddHighDialog(vm: AppViewModel, onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("新增股票漲跌設定") },
+        title = { Text("新增蛛網名單設定") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
