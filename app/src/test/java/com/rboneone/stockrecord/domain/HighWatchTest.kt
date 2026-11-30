@@ -75,14 +75,21 @@ class HighWatchTest {
     }
 
     // 高點 100：P1=90 P2=80 P3=70 P4=60 P5=50
-    @Test fun spider_firstTime_onlyRecordsPrice() {
-        assertEquals(HighWatch.SpiderStep(85.0, null), HighWatch.spiderStep(null, 85.0, 100.0))
+    @Test fun spider_firstTime_anchorsToNearestLevel() {
+        // 現價 85 離 P1(90) 與 P2(80) 一樣近 → 取較近者；84 較近 P2(80)? 84→80 差 4、→90 差 6 → P2
+        assertEquals(HighWatch.SpiderStep(80.0, null), HighWatch.spiderStep(null, 84.0, 100.0))
+        assertEquals(HighWatch.SpiderStep(90.0, null), HighWatch.spiderStep(null, 88.0, 100.0))
+        // 高於 P1、低於 P5 也取最近的
+        assertEquals(HighWatch.SpiderStep(90.0, null), HighWatch.spiderStep(null, 99.0, 100.0))
+        assertEquals(HighWatch.SpiderStep(50.0, null), HighWatch.spiderStep(null, 30.0, 100.0))
+        // 缺資料：還沒有基準價
         assertEquals(HighWatch.SpiderStep(null, null), HighWatch.spiderStep(null, null, 100.0))
+        assertEquals(HighWatch.SpiderStep(null, null), HighWatch.spiderStep(null, 85.0, null))
     }
 
     @Test fun spider_walksLadderAndResetsAnchor() {
-        // 基準 75（P2 與 P3 之間）：漲到 80.5 → 到達 P2（賣點），基準換成 80
-        var s = HighWatch.spiderStep(75.0, 80.5, 100.0)
+        // 基準 P3(70)：漲到 80.5 → 到達 P2（賣點），基準換成 80
+        var s = HighWatch.spiderStep(70.0, 80.5, 100.0)
         assertEquals(80.0, s.anchor!!, 1e-9)
         assertEquals("P2", s.signal!!.level.label); assertEquals(true, s.signal!!.up)
         // 在 P2 附近來回（79、80.5）都不再通知
@@ -98,11 +105,11 @@ class HighWatchTest {
     }
 
     @Test fun spider_gapSkipsToFarthestLevel() {
-        // 基準 85，一次跌到 58（穿過 P2、P3、P4）→ 只通知最遠的 P4
-        val s = HighWatch.spiderStep(85.0, 58.0, 100.0)
+        // 基準 P1(90)，一次跌到 58（穿過 P2、P3、P4）→ 只通知最遠的 P4
+        val s = HighWatch.spiderStep(90.0, 58.0, 100.0)
         assertEquals("P4", s.signal!!.level.label); assertEquals(false, s.signal!!.up)
         assertEquals(60.0, s.anchor!!, 1e-9)
         // 沒有最高價：不動作
-        assertEquals(HighWatch.SpiderStep(85.0, null), HighWatch.spiderStep(85.0, 58.0, null))
+        assertEquals(HighWatch.SpiderStep(90.0, null), HighWatch.spiderStep(90.0, 58.0, null))
     }
 }

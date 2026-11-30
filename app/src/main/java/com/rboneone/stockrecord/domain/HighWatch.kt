@@ -81,16 +81,19 @@ object HighWatch {
 
     /**
      * 蛛網投資通知（逐級追蹤基準價）：
-     * - 基準價一開始是開啟時的現價；之後每次通知，基準價就換成剛到達的技術點。
+     * - 基準價一開始是「離現價最近的技術點」；之後每次通知，基準價就換成剛到達的技術點。
      * - 現價往上到達基準價上方的技術點（賣點）、或往下到達基準價下方的技術點（買點）時通知一次；
      *   一次跳過好幾個技術點時，只通知最遠的那一個，基準價換成它。
      * - 通知後要繼續走到下一個技術點才會再提醒；在同一個技術點附近來回不會再通知。
-     * 還沒有基準價（[anchor] 為 null）時只記錄目前價格，不通知。沒有最高價或現價時不動作。
+     * 還沒有基準價（[anchor] 為 null）時，只把離現價最近的技術點記成基準價，不通知。沒有最高價或現價時不動作。
      */
     fun spiderStep(anchor: Double?, price: Double?, high: Double?): SpiderStep {
         if (price == null || price <= 0) return SpiderStep(anchor, null)
-        if (anchor == null) return SpiderStep(price, null)
         val levels = dropLevels(high)
+        if (anchor == null) {
+            val nearest = levels.minByOrNull { Math.abs(it.price - price) } ?: return SpiderStep(null, null)
+            return SpiderStep(nearest.price, null)
+        }
         val up = levels.filter { it.price > anchor && it.price <= price }.maxByOrNull { it.price }
         if (up != null) return SpiderStep(up.price, SpiderSignal(up, true))
         val down = levels.filter { it.price < anchor && it.price >= price }.minByOrNull { it.price }
