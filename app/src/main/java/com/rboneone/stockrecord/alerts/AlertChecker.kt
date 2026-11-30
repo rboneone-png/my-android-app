@@ -71,7 +71,7 @@ class AlertChecker(private val app: StockApp) {
             val q = quotes[item.market to item.symbol] ?: continue
             val high = com.rboneone.stockrecord.domain.HighWatch.effectiveHigh(item.highPrice, q.price)
             val old = settings.spiderAnchor(item.id)
-            val step = com.rboneone.stockrecord.domain.HighWatch.spiderStep(old, q.price, high)
+            val step = com.rboneone.stockrecord.domain.HighWatch.spiderStep(old, q.price, high, item.levelCount, item.stepPct)
             if (step.anchor != old) settings.setSpiderAnchor(item.id, step.anchor)
             val sig = step.signal ?: continue
             val level = sig.level
@@ -80,7 +80,7 @@ class AlertChecker(private val app: StockApp) {
             val sign = if (change > 0) "+" else ""
             val title = "蛛網通知：${item.name} ${item.symbol} ${if (sig.up) "上漲到${level.label}（賣點）" else "下跌到${level.label}（買點）"}"
             val text = buildString {
-                append("${level.label}（2 年最高點下跌 ${level.dropPct}%）股價 ${"%,.2f".format(level.price)}，")
+                append("${level.label}（2 年最高點下跌 ${com.rboneone.stockrecord.ui.plainNumber(level.dropPct)}%）股價 ${"%,.2f".format(level.price)}，")
                 append("現價 ${"%,.2f".format(q.price)}，今日 $sign${"%,.2f".format(change)}（$sign${"%.2f".format(pct)}%）")
                 append("\n基準價已換成 ${level.label}，繼續走到下一個技術點才會再提醒")
                 if (username != null) append("\n帳號：$username")

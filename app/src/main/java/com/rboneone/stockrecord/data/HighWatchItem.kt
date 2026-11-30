@@ -18,6 +18,10 @@ data class HighWatchItem(
     val highDate: Long? = null,
     /** 上次抓最高價的時間（毫秒），0 代表還沒抓過 */
     val highUpdatedAt: Long = 0,
+    /** 技術點格數（預設 5：P1～P5） */
+    val levelCount: Int = 5,
+    /** 每格下跌百分比（預設 10：P1 = 下跌 10%、P2 = 20%…） */
+    val stepPct: Double = 10.0,
 ) {
     companion object {
         /** 最高價的期間：近 2 年 */

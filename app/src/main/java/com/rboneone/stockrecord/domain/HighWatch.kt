@@ -87,9 +87,12 @@ object HighWatch {
      * - 通知後要繼續走到下一個技術點才會再提醒；在同一個技術點附近來回不會再通知。
      * 還沒有基準價（[anchor] 為 null）時，只把離現價最近的技術點記成基準價，不通知。沒有最高價或現價時不動作。
      */
-    fun spiderStep(anchor: Double?, price: Double?, high: Double?): SpiderStep {
+    fun spiderStep(
+        anchor: Double?, price: Double?, high: Double?,
+        levelCount: Int = DEFAULT_LEVEL_COUNT, stepPct: Double = DEFAULT_STEP_PCT,
+    ): SpiderStep {
         if (price == null || price <= 0) return SpiderStep(anchor, null)
-        val levels = dropLevels(high)
+        val levels = dropLevels(high, levelCount, stepPct)
         if (anchor == null) {
             val nearest = levels.minByOrNull { Math.abs(it.price - price) } ?: return SpiderStep(null, null)
             return SpiderStep(nearest.price, null)
@@ -101,13 +104,28 @@ object HighWatch {
         return SpiderStep(anchor, null)
     }
 
-    /** 技術點：P1～P5 依序是從最高點下跌 10%～50% 的價位 */
-    data class DropLevel(val label: String, val dropPct: Int, val price: Double)
+    /** 技術點：P1、P2…依序是從最高點每格下跌 [stepPct]% 的價位（預設 5 格、每格 10% → P1～P5 = 下跌 10%～50%） */
+    data class DropLevel(val label: String, val dropPct: Double, val price: Double)
 
-    val DROP_PCTS = listOf(10, 20, 30, 40, 50)
+    const val DEFAULT_LEVEL_COUNT = 5
+    const val DEFAULT_STEP_PCT = 10.0
+    const val MAX_LEVEL_COUNT = 20
+    const val MAX_STEP_PCT = 50.0
 
-    /** 股價 = 2 年最高點 × (1 − 下跌百分比)；還沒有最高價時回傳空清單 */
-    fun dropLevels(high: Double?): List<DropLevel> =
-        if (high == null || high <= 0) emptyList()
-        else DROP_PCTS.mapIndexed { i, pct -> DropLevel("P${i + 1}", pct, high * (100 - pct) / 100.0) }
+    /** 技術點格數與每格下跌百分比是否合法；合法時回傳 null，否則回傳說明（最後一格的下跌百分比要小於 100%，股價才大於 0） */
+    fun levelSettingsError(count: Int?, stepPct: Double?): String? = when {
+        count == null || count < 1 || count > MAX_LEVEL_COUNT -> "技術點格數請輸入 1～$MAX_LEVEL_COUNT 的整數"
+        stepPct == null || stepPct <= 0 || stepPct > MAX_STEP_PCT -> "每格下跌百分比請輸入大於 0、最多 ${MAX_STEP_PCT.toInt()} 的數字"
+        count * stepPct >= 100 -> "格數 × 每格百分比必須小於 100%（最後一格的股價才會大於 0）"
+        else -> null
+    }
+
+    /** 股價 = 最高點 × (1 − 下跌百分比)；還沒有最高價時回傳空清單；價格 ≤ 0 的格子略過 */
+    fun dropLevels(high: Double?, count: Int = DEFAULT_LEVEL_COUNT, stepPct: Double = DEFAULT_STEP_PCT): List<DropLevel> =
+        if (high == null || high <= 0 || count < 1 || stepPct <= 0) emptyList()
+        else (1..count).mapNotNull { i ->
+            val pct = Math.round(stepPct * i * 1_000_000) / 1_000_000.0
+            val price = high * (100 - pct) / 100.0
+            if (price > 0) DropLevel("P$i", pct, price) else null
+        }
 }

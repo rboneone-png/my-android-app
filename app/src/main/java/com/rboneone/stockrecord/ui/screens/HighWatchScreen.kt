@@ -55,6 +55,8 @@ import com.rboneone.stockrecord.data.Quote
 import com.rboneone.stockrecord.domain.HighWatch
 import com.rboneone.stockrecord.ui.AppViewModel
 import com.rboneone.stockrecord.ui.formatPrice
+import com.rboneone.stockrecord.ui.toAmountOrNull
+import com.rboneone.stockrecord.ui.plainNumber
 import com.rboneone.stockrecord.ui.theme.ProfitRed
 import com.rboneone.stockrecord.ui.theme.pnlColor
 import kotlinx.coroutines.launch
@@ -124,7 +126,9 @@ fun HighWatchTab(vm: AppViewModel, refreshSeconds: Int) {
                                 )
                                 if (open) {
                                     DropLevelsPanel(
+                                        item,
                                         HighWatch.effectiveHigh(item.highPrice, quote?.price),
+                                        onApply = { c, p -> vm.updateHighLevels(item, c, p) },
                                         onRemove = { removing = item },
                                     )
                                 }
@@ -137,7 +141,7 @@ fun HighWatchTab(vm: AppViewModel, refreshSeconds: Int) {
                     Text(
                         "漲跌幅 = 現價 ÷ 最高價 × 100%\n" +
                             "最高價為近 2 年的最高股價，每天更新一次；現價每 $refreshSeconds 秒更新。\n" +
-                            "點一下股票展開技術點 P1～P5（從 2 年最高價下跌 10%～50% 的價位），再點收合。\n" +
+                            "點一下股票展開技術點（預設 P1～P5：從 2 年最高價每格下跌 10% 的價位），展開後可調整格數與每格百分比，再點收合。\n" +
                             "長按可拖曳調整順序；要移除請展開後按「移除這檔」。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -240,12 +244,16 @@ private fun HighRow(item: HighWatchItem, quote: Quote?, expanded: Boolean, modif
     }
 }
 
-/** 展開內容：技術點 P1～P5，股價 = 2 年最高點 × (1 − 下跌百分比) */
+/** 展開內容：技術點，股價 = 2 年最高點 × (1 − 下跌百分比)；可調整技術點格數與每格下跌百分比 */
 @Composable
-private fun DropLevelsPanel(high: Double?, onRemove: () -> Unit) {
+private fun DropLevelsPanel(item: HighWatchItem, high: Double?, onApply: (Int, Double) -> Unit, onRemove: () -> Unit) {
     val style = MaterialTheme.typography.bodyMedium
     val head = MaterialTheme.typography.bodySmall
     val color = MaterialTheme.colorScheme.onSurfaceVariant
+    var countText by remember(item.id, item.levelCount) { mutableStateOf(item.levelCount.toString()) }
+    var stepText by remember(item.id, item.stepPct) { mutableStateOf(plainNumber(item.stepPct)) }
+    val error = HighWatch.levelSettingsError(countText.trim().toIntOrNull(), stepText.toAmountOrNull())
+    val changed = countText.trim() != item.levelCount.toString() || stepText.toAmountOrNull() != item.stepPct
     Column(
         Modifier
             .fillMaxWidth()
@@ -257,20 +265,40 @@ private fun DropLevelsPanel(high: Double?, onRemove: () -> Unit) {
             Text("下跌百分比", Modifier.weight(1f), style = head, color = color, textAlign = TextAlign.End)
             Text("股價", Modifier.weight(1f), style = head, color = color, textAlign = TextAlign.End)
         }
-        val levels = HighWatch.dropLevels(high)
+        val levels = HighWatch.dropLevels(high, item.levelCount, item.stepPct)
         if (levels.isEmpty()) {
             Text("還沒有 2 年最高價，抓到後才能計算", style = head, color = color, modifier = Modifier.padding(vertical = 8.dp))
         } else {
             levels.forEach { l ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     Text(l.label, Modifier.weight(1f), style = style, fontWeight = FontWeight.Bold)
-                    Text("${l.dropPct}%", Modifier.weight(1f), style = style, textAlign = TextAlign.End)
+                    Text("${plainNumber(l.dropPct)}%", Modifier.weight(1f), style = style, textAlign = TextAlign.End)
                     Text(formatPrice(l.price), Modifier.weight(1f), style = style, textAlign = TextAlign.End)
                 }
             }
         }
-        TextButton(onClick = onRemove, modifier = Modifier.align(Alignment.End)) {
-            Text("移除這檔", color = MaterialTheme.colorScheme.error)
+        // 調整這一檔的技術點格數與每格下跌百分比
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = countText, onValueChange = { countText = it },
+                label = { Text("技術點格數") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = stepText, onValueChange = { stepText = it },
+                label = { Text("每格下跌（%）") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (changed && error != null) Text(error, style = head, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onRemove) { Text("移除這檔", color = MaterialTheme.colorScheme.error) }
+            TextButton(
+                onClick = { onApply(countText.trim().toInt(), stepText.toAmountOrNull()!!) },
+                enabled = changed && error == null,
+            ) { Text("套用") }
         }
     }
 }
@@ -285,6 +313,8 @@ private fun AddHighDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var indexMode by remember { mutableStateOf(false) }
     var index by remember { mutableStateOf<MarketIndex?>(null) }
+    var countText by remember { mutableStateOf(HighWatch.DEFAULT_LEVEL_COUNT.toString()) }
+    var stepText by remember { mutableStateOf(plainNumber(HighWatch.DEFAULT_STEP_PCT)) }
     val nameHint = rememberStockNameLookup(vm, market, symbol, enabled = !nameManual) { name = it }
 
     AlertDialog(
@@ -327,8 +357,22 @@ private fun AddHighDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = countText, onValueChange = { countText = it; error = null },
+                        label = { Text("技術點格數") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = stepText, onValueChange = { stepText = it; error = null },
+                        label = { Text("每格下跌（%）") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Text(
-                    "最高價自動抓取近 2 年的最高股價",
+                    "最高價自動抓取近 2 年的最高股價；預設 5 格、每格下跌 10%（P1～P5 = 下跌 10%～50%）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -337,10 +381,13 @@ private fun AddHighDialog(vm: AppViewModel, onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = {
+                val levelCount = countText.trim().toIntOrNull()
+                val stepPct = stepText.toAmountOrNull()
+                HighWatch.levelSettingsError(levelCount, stepPct)?.let { error = it; return@TextButton }
                 if (indexMode) {
                     val idx = index ?: run { error = "請選擇指數"; return@TextButton }
                     scope.launch {
-                        if (vm.addHighWatch(idx.market, idx.symbol, idx.name)) onDismiss()
+                        if (vm.addHighWatch(idx.market, idx.symbol, idx.name, levelCount!!, stepPct!!)) onDismiss()
                         else error = "這檔股票已經在清單中"
                     }
                     return@TextButton
@@ -351,7 +398,7 @@ private fun AddHighDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     return@TextButton
                 }
                 scope.launch {
-                    if (vm.addHighWatch(market, sym, name.trim().ifEmpty { sym })) onDismiss()
+                    if (vm.addHighWatch(market, sym, name.trim().ifEmpty { sym }, levelCount!!, stepPct!!)) onDismiss()
                     else error = "這檔股票已經在清單中"
                 }
             }) { Text("新增") }

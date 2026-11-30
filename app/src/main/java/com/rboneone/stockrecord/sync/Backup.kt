@@ -131,6 +131,7 @@ object Backup {
             highWatch.put(
                 JSONObject().put("id", it.id).put("market", it.market.name).put("symbol", it.symbol)
                     .put("name", it.name).put("position", it.position)
+                    .put("levelCount", it.levelCount).put("stepPct", it.stepPct)
             )
         }
         val cashFlows = JSONArray()
@@ -319,6 +320,8 @@ object Backup {
                         symbol = o.getString("symbol"),
                         name = o.getString("name"),
                         position = o.getInt("position"),
+                        levelCount = o.optInt("levelCount", 5).coerceIn(1, 20),
+                        stepPct = o.optDouble("stepPct", 10.0).takeUnless { it.isNaN() || it <= 0 } ?: 10.0,
                     )
                 }.getOrNull()
             }

@@ -26,7 +26,7 @@ class HighWatchTest {
     @Test fun dropLevelsAreHighTimesOneMinusDrop() {
         val levels = HighWatch.dropLevels(200.0)
         assertEquals(listOf("P1", "P2", "P3", "P4", "P5"), levels.map { it.label })
-        assertEquals(listOf(10, 20, 30, 40, 50), levels.map { it.dropPct })
+        assertEquals(listOf(10.0, 20.0, 30.0, 40.0, 50.0), levels.map { it.dropPct })
         assertEquals(listOf(180.0, 160.0, 140.0, 120.0, 100.0), levels.map { it.price })
     }
 
@@ -111,5 +111,33 @@ class HighWatchTest {
         assertEquals(60.0, s.anchor!!, 1e-9)
         // 沒有最高價：不動作
         assertEquals(HighWatch.SpiderStep(90.0, null), HighWatch.spiderStep(90.0, 58.0, null))
+    }
+
+    @Test fun dropLevels_customCountAndStep() {
+        val l = HighWatch.dropLevels(200.0, 3, 15.0)
+        assertEquals(listOf("P1", "P2", "P3"), l.map { it.label })
+        assertEquals(listOf(15.0, 30.0, 45.0), l.map { it.dropPct })
+        assertEquals(170.0, l[0].price, 1e-9); assertEquals(110.0, l[2].price, 1e-9)
+        // 小數百分比；格數太多時價格 ≤ 0 的略過
+        assertEquals(97.5, HighWatch.dropLevels(100.0, 1, 2.5)[0].price, 1e-9)
+        assertEquals(9, HighWatch.dropLevels(100.0, 10, 10.0).size)
+    }
+
+    @Test fun levelSettingsError_validatesInput() {
+        assertNull(HighWatch.levelSettingsError(5, 10.0))
+        assertNull(HighWatch.levelSettingsError(20, 4.0))
+        assertEquals(true, HighWatch.levelSettingsError(0, 10.0) != null)
+        assertEquals(true, HighWatch.levelSettingsError(21, 1.0) != null)
+        assertEquals(true, HighWatch.levelSettingsError(5, 0.0) != null)
+        assertEquals(true, HighWatch.levelSettingsError(5, 51.0) != null)
+        assertEquals(true, HighWatch.levelSettingsError(10, 10.0) != null)   // 最後一格 100%
+        assertEquals(true, HighWatch.levelSettingsError(null, 10.0) != null)
+    }
+
+    @Test fun spider_usesCustomLevels() {
+        // 高點 100、3 格、每格 20%：P1=80 P2=60 P3=40；基準 60，漲到 81 → 到達 P1
+        val s = HighWatch.spiderStep(60.0, 81.0, 100.0, 3, 20.0)
+        assertEquals("P1", s.signal!!.level.label); assertEquals(80.0, s.anchor!!, 1e-9)
+        assertEquals(60.0, HighWatch.spiderStep(null, 58.0, 100.0, 3, 20.0).anchor!!, 1e-9)
     }
 }

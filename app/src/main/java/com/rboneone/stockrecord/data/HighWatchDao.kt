@@ -37,6 +37,9 @@ interface HighWatchDao {
     @Query("UPDATE high_watch SET highPrice = :high, highDate = :date, highUpdatedAt = :updatedAt WHERE id = :id")
     suspend fun updateHigh(id: Long, high: Double, date: Long, updatedAt: Long)
 
+    @Query("UPDATE high_watch SET levelCount = :count, stepPct = :stepPct WHERE id = :id")
+    suspend fun updateLevels(id: Long, count: Int, stepPct: Double)
+
     @Delete
     suspend fun delete(item: HighWatchItem)
 

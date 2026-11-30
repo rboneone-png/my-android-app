@@ -31,6 +31,7 @@ import com.rboneone.stockrecord.data.WatchItem
 import com.rboneone.stockrecord.data.HighWatchItem
 import com.rboneone.stockrecord.domain.Accounting
 import com.rboneone.stockrecord.domain.Clec
+import com.rboneone.stockrecord.domain.HighWatch
 import com.rboneone.stockrecord.domain.Allocation
 import com.rboneone.stockrecord.domain.AssetPoint
 import com.rboneone.stockrecord.domain.AssetTrend
@@ -588,12 +589,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** 回傳 false 表示已經在清單中 */
-    suspend fun addHighWatch(market: Market, symbol: String, name: String): Boolean {
+    suspend fun addHighWatch(
+        market: Market, symbol: String, name: String,
+        levelCount: Int = HighWatch.DEFAULT_LEVEL_COUNT, stepPct: Double = HighWatch.DEFAULT_STEP_PCT,
+    ): Boolean {
         if (highWatchDao.count(market, symbol) > 0) return false
         val id = highWatchDao.insert(
             HighWatchItem(
                 market = market, symbol = symbol, name = name,
                 position = highWatchDao.maxPosition() + 1,
+                levelCount = levelCount, stepPct = stepPct,
             )
         )
         viewModelScope.launch {
@@ -603,6 +608,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         return true
+    }
+
+    /** 調整某一檔的技術點格數與每格下跌百分比；基準價重新從最近的技術點開始 */
+    fun updateHighLevels(item: HighWatchItem, count: Int, stepPct: Double) {
+        viewModelScope.launch {
+            highWatchDao.updateLevels(item.id, count, stepPct)
+            settingsRepository.setSpiderAnchor(item.id, null)
+        }
     }
 
     fun removeHighWatch(item: HighWatchItem) {
