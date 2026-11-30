@@ -74,39 +74,35 @@ class HighWatchTest {
         assertEquals(50.0, HighWatch.splitAdjustedHigh(rev)!!.price, 1e-9)
     }
 
-    private val L = 80.0
-    private val B = 0.02   // 緩衝 2%：上線 81.6、下線 78.4
-
-    @Test fun spider_firstTime_notifiesOnlyWhenCrossedToday() {
-        assertEquals(HighWatch.SpiderStep(HighWatch.Zone.ABOVE, true), HighWatch.spiderStep(null, 83.0, 78.0, L, B))
-        assertEquals(HighWatch.SpiderStep(HighWatch.Zone.ABOVE, null), HighWatch.spiderStep(null, 83.0, 85.0, L, B))
-        assertEquals(HighWatch.SpiderStep(HighWatch.Zone.BELOW, false), HighWatch.spiderStep(null, 77.0, 82.0, L, B))
-        assertEquals(HighWatch.SpiderStep(HighWatch.Zone.BELOW, null), HighWatch.spiderStep(null, 77.0, 75.0, L, B))
+    // 高點 100：P1=90 P2=80 P3=70 P4=60 P5=50
+    @Test fun spider_firstTime_onlyRecordsPrice() {
+        assertEquals(HighWatch.SpiderStep(85.0, null), HighWatch.spiderStep(null, 85.0, 100.0))
+        assertEquals(HighWatch.SpiderStep(null, null), HighWatch.spiderStep(null, null, 100.0))
     }
 
-    @Test fun spider_insideBuffer_doesNothing() {
-        for (p in listOf(80.1, 79.9, 81.0, 79.0)) {
-            assertEquals(HighWatch.SpiderStep(HighWatch.Zone.ABOVE, null), HighWatch.spiderStep(HighWatch.Zone.ABOVE, p, 82.0, L, B))
-            assertEquals(HighWatch.SpiderStep(null, null), HighWatch.spiderStep(null, p, 78.0, L, B))
-        }
+    @Test fun spider_walksLadderAndResetsAnchor() {
+        // 基準 75（P2 與 P3 之間）：漲到 80.5 → 到達 P2（賣點），基準換成 80
+        var s = HighWatch.spiderStep(75.0, 80.5, 100.0)
+        assertEquals(80.0, s.anchor!!, 1e-9)
+        assertEquals("P2", s.signal!!.level.label); assertEquals(true, s.signal!!.up)
+        // 在 P2 附近來回（79、80.5）都不再通知
+        assertEquals(null, HighWatch.spiderStep(s.anchor, 79.0, 100.0).signal)
+        assertEquals(null, HighWatch.spiderStep(s.anchor, 80.5, 100.0).signal)
+        // 繼續漲到 90 → 通知 P1，基準換成 90
+        s = HighWatch.spiderStep(s.anchor, 90.2, 100.0)
+        assertEquals("P1", s.signal!!.level.label); assertEquals(90.0, s.anchor!!, 1e-9)
+        // 回頭下跌：到 80 才通知 P2（買點），在 85 不通知
+        assertEquals(null, HighWatch.spiderStep(s.anchor, 85.0, 100.0).signal)
+        val d = HighWatch.spiderStep(s.anchor, 79.9, 100.0)
+        assertEquals("P2", d.signal!!.level.label); assertEquals(false, d.signal!!.up)
     }
 
-    @Test fun spider_hysteresis_noRepeatNearLevel() {
-        var s = HighWatch.spiderStep(HighWatch.Zone.BELOW, 82.0, 78.0, L, B)
-        assertEquals(true, s.notifyUp)
-        s = HighWatch.spiderStep(s.zone, 79.9, 82.0, L, B)
-        assertEquals(HighWatch.SpiderStep(HighWatch.Zone.ABOVE, null), s)
-        s = HighWatch.spiderStep(s.zone, 82.5, 79.9, L, B)
-        assertEquals(null, s.notifyUp)
-        s = HighWatch.spiderStep(s.zone, 77.0, 82.5, L, B)
-        assertEquals(false, s.notifyUp); assertEquals(HighWatch.Zone.BELOW, s.zone)
-        assertEquals(null, HighWatch.spiderStep(s.zone, 76.0, 77.0, L, B).notifyUp)
-    }
-
-    @Test fun spider_gapAcrossBothLines_andZeroBuffer() {
-        assertEquals(true, HighWatch.spiderStep(HighWatch.Zone.BELOW, 90.0, 70.0, L, B).notifyUp)
-        assertEquals(true, HighWatch.spiderStep(HighWatch.Zone.BELOW, 80.1, 79.9, L, 0.0).notifyUp)
-        assertEquals(false, HighWatch.spiderStep(HighWatch.Zone.ABOVE, 79.9, 80.1, L, 0.0).notifyUp)
-        assertEquals(HighWatch.SpiderStep(HighWatch.Zone.ABOVE, null), HighWatch.spiderStep(HighWatch.Zone.ABOVE, null, 80.0, L, B))
+    @Test fun spider_gapSkipsToFarthestLevel() {
+        // 基準 85，一次跌到 58（穿過 P2、P3、P4）→ 只通知最遠的 P4
+        val s = HighWatch.spiderStep(85.0, 58.0, 100.0)
+        assertEquals("P4", s.signal!!.level.label); assertEquals(false, s.signal!!.up)
+        assertEquals(60.0, s.anchor!!, 1e-9)
+        // 沒有最高價：不動作
+        assertEquals(HighWatch.SpiderStep(85.0, null), HighWatch.spiderStep(85.0, 58.0, null))
     }
 }

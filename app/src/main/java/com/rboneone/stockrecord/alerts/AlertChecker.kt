@@ -55,9 +55,9 @@ class AlertChecker(private val app: StockApp) {
     }
 
     /**
-     * 蛛網投資通知：股票漲跌清單裡，現價超過技術點一個緩衝（預設 2%）才算穿越，通知一次；
-     * 要反方向超過緩衝才會再通知（見 HighWatch.spiderStep）。同一檔、同一技術點、同一方向，每個交易日最多一次。
-     * 還沒抓到 2 年最高價的股票略過。
+     * 蛛網投資通知：股票漲跌清單裡，現價往上到達基準價上方的技術點（賣點）或往下到達下方的技術點（買點）時通知一次，
+     * 基準價換成剛到達的技術點，要繼續走到下一個技術點才會再提醒（見 HighWatch.spiderStep）。
+     * 基準價一開始是開啟時的現價。還沒抓到 2 年最高價的股票略過。
      */
     private fun checkSpider(
         userId: String,
@@ -70,30 +70,23 @@ class AlertChecker(private val app: StockApp) {
         for (item in items) {
             val q = quotes[item.market to item.symbol] ?: continue
             val high = com.rboneone.stockrecord.domain.HighWatch.effectiveHigh(item.highPrice, q.price)
-            val day = tradingDay(q)
-            val buffer = settings.spiderBuffer.value / 100.0
-            for (level in com.rboneone.stockrecord.domain.HighWatch.dropLevels(high)) {
-                val step = com.rboneone.stockrecord.domain.HighWatch.spiderStep(
-                    settings.spiderZone(item.id, level.label), q.price, q.previousClose, level.price, buffer,
-                )
-                settings.setSpiderZone(item.id, level.label, step.zone)
-                val up = step.notifyUp ?: continue
-                val key = "${item.id}|${level.label}|${if (up) "U" else "D"}|$day"
-                if (key in settings.spiderSent(day)) continue
-                val change = q.price - q.previousClose
-                val pct = change / q.previousClose * 100
-                val sign = if (change > 0) "+" else ""
-                val over = (q.price / level.price - 1) * 100
-                val title = "蛛網通知：${item.name} ${item.symbol} ${if (up) "上漲，剛高於" else "下跌，剛低於"}${level.label}"
-                val text = buildString {
-                    append("${level.label}（2 年最高點下跌 ${level.dropPct}%）股價 ${"%,.2f".format(level.price)}，")
-                    append("現價 ${"%,.2f".format(q.price)}（${if (over >= 0) "+" else ""}${"%.1f".format(over)}%），今日 $sign${"%,.2f".format(change)}（$sign${"%.2f".format(pct)}%）")
-                    if (username != null) append("\n帳號：$username")
-                }
-                AlertNotifier.notify(app, key.hashCode(), title, text)
-                settings.addSpiderSent(key, day)
-                count++
+            val old = settings.spiderAnchor(item.id)
+            val step = com.rboneone.stockrecord.domain.HighWatch.spiderStep(old, q.price, high)
+            if (step.anchor != old) settings.setSpiderAnchor(item.id, step.anchor)
+            val sig = step.signal ?: continue
+            val level = sig.level
+            val change = q.price - q.previousClose
+            val pct = if (q.previousClose > 0) change / q.previousClose * 100 else 0.0
+            val sign = if (change > 0) "+" else ""
+            val title = "蛛網通知：${item.name} ${item.symbol} ${if (sig.up) "上漲到${level.label}（賣點）" else "下跌到${level.label}（買點）"}"
+            val text = buildString {
+                append("${level.label}（2 年最高點下跌 ${level.dropPct}%）股價 ${"%,.2f".format(level.price)}，")
+                append("現價 ${"%,.2f".format(q.price)}，今日 $sign${"%,.2f".format(change)}（$sign${"%.2f".format(pct)}%）")
+                append("\n基準價已換成 ${level.label}，繼續走到下一個技術點才會再提醒")
+                if (username != null) append("\n帳號：$username")
             }
+            AlertNotifier.notify(app, "${item.id}|${level.label}|${if (sig.up) "U" else "D"}|${tradingDay(q)}".hashCode(), title, text)
+            count++
         }
         return count
     }
