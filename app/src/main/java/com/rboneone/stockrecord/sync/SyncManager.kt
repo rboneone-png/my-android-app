@@ -53,6 +53,7 @@ class SyncManager(private val app: StockApp) {
             addonTranches = app.settings(userId).addonTranches.value,
             addonInvested = app.settings(userId).addonInvested.value,
             spiderNotify = app.settings(userId).spiderNotify.value,
+            spiderBuffer = app.settings(userId).spiderBuffer.value,
             clecOverrides = app.settings(userId).clecOverrides.value,
             account = app.accountStore.find(userId)?.let { BackupAccount(it.username, it.salt, it.passwordHash, it.method.name) },
         )
@@ -156,6 +157,7 @@ class SyncManager(private val app: StockApp) {
         app.settings(userId).setAddonMonths(data.addonMonths)
         app.settings(userId).setAddonMonthly(data.addonMonthly)
         app.settings(userId).setAddonInvested(data.addonInvested)
+        app.settings(userId).setSpiderBuffer(data.spiderBuffer)
         app.settings(userId).setSpiderNotify(data.spiderNotify)
         app.settings(userId).setAddonTranches(data.addonTranches)
         app.settings(userId).setClecOverrides(data.clecOverrides)

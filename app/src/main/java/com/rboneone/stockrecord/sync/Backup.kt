@@ -61,6 +61,8 @@ data class BackupData(
     val addonInvested: Double? = null,
     /** 蛛網投資通知開關（舊版備份沒有，視為關閉） */
     val spiderNotify: Boolean = false,
+    /** 蛛網投資通知的緩衝（%），舊版備份沒有，視為 2 */
+    val spiderBuffer: Double = 2.0,
 )
 
 /** 備份檔格式（JSON），只含密碼的加鹽雜湊值，不含明碼 */
@@ -168,6 +170,7 @@ object Backup {
             .put("addonMonthly", data.addonMonthly)
             .put("addonTranches", data.addonTranches)
             .put("spiderNotify", data.spiderNotify)
+            .put("spiderBuffer", data.spiderBuffer)
             .also { o -> data.addonInvested?.let { o.put("addonInvested", it) } }
             .also { o ->
                 data.clecOverrides.indexEtf?.let { o.put("clecF", it) }
@@ -394,6 +397,7 @@ object Backup {
             root.optDouble("addonTranches", 0.0).takeUnless { it.isNaN() } ?: 0.0,
             if (root.has("addonInvested")) root.optDouble("addonInvested") else null,
             root.optBoolean("spiderNotify", false),
+            root.optDouble("spiderBuffer", 2.0).takeUnless { it.isNaN() } ?: 2.0,
         )
     }
 }

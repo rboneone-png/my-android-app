@@ -74,22 +74,39 @@ class HighWatchTest {
         assertEquals(50.0, HighWatch.splitAdjustedHigh(rev)!!.price, 1e-9)
     }
 
-    @Test fun crossings_upAndDown() {
-        // 高點 100：P1=90 P2=80 P3=70 P4=60 P5=50
-        // 上漲：前收 78、現價 82 → 剛高於 P2(80)
-        val up = HighWatch.crossings(100.0, 82.0, 78.0)
-        assertEquals(listOf("P2"), up.map { it.level.label }); assertEquals(true, up[0].up)
-        // 下跌：前收 82、現價 78 → 剛低於 P2
-        val down = HighWatch.crossings(100.0, 78.0, 82.0)
-        assertEquals(listOf("P2"), down.map { it.level.label }); assertEquals(false, down[0].up)
-        // 跳空下跌穿過兩個技術點
-        assertEquals(listOf("P2", "P3"), HighWatch.crossings(100.0, 68.0, 82.0).map { it.level.label })
-        // 沒穿越、平盤、缺資料
-        assertEquals(0, HighWatch.crossings(100.0, 85.0, 84.0).size)
-        assertEquals(0, HighWatch.crossings(100.0, 80.0, 80.0).size)
-        assertEquals(0, HighWatch.crossings(null, 80.0, 82.0).size)
-        // 剛好等於技術點：上漲到 80 算高於；前收剛好 80 再跌破算低於
-        assertEquals(listOf("P2"), HighWatch.crossings(100.0, 80.0, 79.0).map { it.level.label })
-        assertEquals(listOf("P2"), HighWatch.crossings(100.0, 79.5, 80.0).map { it.level.label })
+    private val L = 80.0
+    private val B = 0.02   // 緩衝 2%：上線 81.6、下線 78.4
+
+    @Test fun spider_firstTime_notifiesOnlyWhenCrossedToday() {
+        assertEquals(HighWatch.SpiderStep(HighWatch.Zone.ABOVE, true), HighWatch.spiderStep(null, 83.0, 78.0, L, B))
+        assertEquals(HighWatch.SpiderStep(HighWatch.Zone.ABOVE, null), HighWatch.spiderStep(null, 83.0, 85.0, L, B))
+        assertEquals(HighWatch.SpiderStep(HighWatch.Zone.BELOW, false), HighWatch.spiderStep(null, 77.0, 82.0, L, B))
+        assertEquals(HighWatch.SpiderStep(HighWatch.Zone.BELOW, null), HighWatch.spiderStep(null, 77.0, 75.0, L, B))
+    }
+
+    @Test fun spider_insideBuffer_doesNothing() {
+        for (p in listOf(80.1, 79.9, 81.0, 79.0)) {
+            assertEquals(HighWatch.SpiderStep(HighWatch.Zone.ABOVE, null), HighWatch.spiderStep(HighWatch.Zone.ABOVE, p, 82.0, L, B))
+            assertEquals(HighWatch.SpiderStep(null, null), HighWatch.spiderStep(null, p, 78.0, L, B))
+        }
+    }
+
+    @Test fun spider_hysteresis_noRepeatNearLevel() {
+        var s = HighWatch.spiderStep(HighWatch.Zone.BELOW, 82.0, 78.0, L, B)
+        assertEquals(true, s.notifyUp)
+        s = HighWatch.spiderStep(s.zone, 79.9, 82.0, L, B)
+        assertEquals(HighWatch.SpiderStep(HighWatch.Zone.ABOVE, null), s)
+        s = HighWatch.spiderStep(s.zone, 82.5, 79.9, L, B)
+        assertEquals(null, s.notifyUp)
+        s = HighWatch.spiderStep(s.zone, 77.0, 82.5, L, B)
+        assertEquals(false, s.notifyUp); assertEquals(HighWatch.Zone.BELOW, s.zone)
+        assertEquals(null, HighWatch.spiderStep(s.zone, 76.0, 77.0, L, B).notifyUp)
+    }
+
+    @Test fun spider_gapAcrossBothLines_andZeroBuffer() {
+        assertEquals(true, HighWatch.spiderStep(HighWatch.Zone.BELOW, 90.0, 70.0, L, B).notifyUp)
+        assertEquals(true, HighWatch.spiderStep(HighWatch.Zone.BELOW, 80.1, 79.9, L, 0.0).notifyUp)
+        assertEquals(false, HighWatch.spiderStep(HighWatch.Zone.ABOVE, 79.9, 80.1, L, 0.0).notifyUp)
+        assertEquals(HighWatch.SpiderStep(HighWatch.Zone.ABOVE, null), HighWatch.spiderStep(HighWatch.Zone.ABOVE, null, 80.0, L, B))
     }
 }

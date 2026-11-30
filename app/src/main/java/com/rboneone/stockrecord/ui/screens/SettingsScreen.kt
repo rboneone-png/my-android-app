@@ -539,18 +539,44 @@ private fun SwipeSection(vm: AppViewModel) {
     }
 }
 
-/** 蛛網投資通知：開關，預設關閉 */
+/** 蛛網投資通知：開關（預設關閉）與緩衝（預設 2%，可自訂） */
 @Composable
 private fun SpiderSection(vm: AppViewModel) {
     val on by vm.spiderNotify.collectAsStateWithLifecycle()
+    val buffer by vm.spiderBuffer.collectAsStateWithLifecycle()
+    var bufferText by rememberSaveable { mutableStateOf(plainNumber(buffer)) }
     Section("蛛網投資通知") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("開啟蛛網投資通知", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Switch(checked = on, onCheckedChange = { vm.setSpiderNotify(it) })
         }
+        Text("緩衝（%）", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0.5, 1.0, 2.0, 5.0).forEach { v ->
+                FilterChip(
+                    selected = buffer == v,
+                    onClick = { vm.setSpiderBuffer(v); bufferText = plainNumber(v) },
+                    label = { Text("${plainNumber(v)}%") },
+                )
+            }
+        }
+        OutlinedTextField(
+            value = bufferText,
+            onValueChange = { t ->
+                bufferText = t
+                t.toAmountOrNull()?.takeIf { it in 0.0..20.0 }?.let { vm.setSpiderBuffer(it) }
+            },
+            label = { Text("自訂緩衝（%，0～20）") },
+            singleLine = true,
+            isError = bufferText.toAmountOrNull()?.let { it !in 0.0..20.0 } ?: bufferText.isNotEmpty(),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
+        )
         Hint(
-            "依「觀察 → 股票漲跌」清單檢查：先看今天股價是上漲還是下跌；上漲且現價剛高於某個技術點（P1～P5，2 年最高點下跌 10%～50% 的價位）、" +
-                "或下跌且現價剛低於某個技術點時，即時通知一次（同一檔、同一技術點、同一方向，每個交易日只通知一次）。" +
+            "依「觀察 → 股票漲跌」清單檢查技術點 P1～P5（2 年最高點下跌 10%～50% 的價位）。" +
+                "現價要超過技術點「緩衝」才算穿越：上漲到技術點 ×（1＋緩衝）以上、剛高於技術點時通知；下跌到技術點 ×（1−緩衝）以下、剛低於技術點時通知。" +
+                "通知後，要反方向也超過緩衝才會再通知，所以股價在技術點附近小幅來回不會一直通知（緩衝預設 2%，設 0 就是一碰到就通知）。" +
+                "同一檔、同一技術點、同一方向，每個交易日最多通知一次。" +
                 "App 開著每次更新報價時檢查，關著時由背景約每 15 分鐘檢查。預設為關閉。"
         )
     }
