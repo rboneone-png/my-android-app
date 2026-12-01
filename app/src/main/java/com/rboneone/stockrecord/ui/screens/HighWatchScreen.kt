@@ -261,7 +261,6 @@ private fun HighRow(item: HighWatchItem, quote: Quote?, expanded: Boolean, ancho
                 }
             }
         }
-        }
         Icon(
             if (expanded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
