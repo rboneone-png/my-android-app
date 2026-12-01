@@ -120,7 +120,6 @@ fun HighWatchTab(vm: AppViewModel, refreshSeconds: Int) {
                                     item,
                                     quote,
                                     open,
-                                    anchor,
                                     Modifier
                                         .longPressDraggableHandle(
                                             onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
@@ -202,7 +201,7 @@ private fun HighHeader() {
 }
 
 @Composable
-private fun HighRow(item: HighWatchItem, quote: Quote?, expanded: Boolean, anchor: Double?, modifier: Modifier) {
+private fun HighRow(item: HighWatchItem, quote: Quote?, expanded: Boolean, modifier: Modifier) {
     val price = quote?.price
     val high = HighWatch.effectiveHigh(item.highPrice, price)
     val ratio = HighWatch.ratio(price, high)
@@ -243,23 +242,6 @@ private fun HighRow(item: HighWatchItem, quote: Quote?, expanded: Boolean, ancho
                 color = if (newHigh) ProfitRed else Color.Unspecified,
             )
             if (newHigh) Text("創新高", style = sub, color = ProfitRed)
-            else {
-                val levels = HighWatch.dropLevels(high, item.levelCount, item.stepPct)
-                val view = HighWatch.spiderView(anchor, levels)
-                val here = view?.here ?: HighWatch.currentLevel(price, levels)
-                here?.let {
-                    // 目前所在的技術點：用醒目的底色標示（網格通知開啟時是通知的基準價）
-                    Text(
-                        "在 ${it.label}", style = sub, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.background(MaterialTheme.colorScheme.tertiaryContainer, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
-                    )
-                    if (view != null) {
-                        val next = listOfNotNull(view.sell?.let { s -> "賣 ${s.label}" }, view.buy?.let { s -> "買 ${s.label}" }).joinToString("／")
-                        if (next.isNotEmpty()) Text(next, style = sub, color = subColor)
-                    }
-                }
-            }
         }
         Icon(
             if (expanded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
