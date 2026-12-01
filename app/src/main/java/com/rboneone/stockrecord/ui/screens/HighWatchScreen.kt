@@ -128,6 +128,7 @@ fun HighWatchTab(vm: AppViewModel, refreshSeconds: Int) {
                                     DropLevelsPanel(
                                         item,
                                         HighWatch.effectiveHigh(item.highPrice, quote?.price),
+                                        quote?.price,
                                         onApply = { c, p -> vm.updateHighLevels(item, c, p) },
                                         onRemove = { removing = item },
                                     )
@@ -235,6 +236,14 @@ private fun HighRow(item: HighWatchItem, quote: Quote?, expanded: Boolean, modif
                 color = if (newHigh) ProfitRed else Color.Unspecified,
             )
             if (newHigh) Text("創新高", style = sub, color = ProfitRed)
+            else HighWatch.currentLevel(price, HighWatch.dropLevels(high, item.levelCount, item.stepPct))?.let {
+                // 目前所在的技術點：用醒目的底色標示
+                Text(
+                    "在 ${it.label}", style = sub, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.background(MaterialTheme.colorScheme.tertiaryContainer, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+                )
+            }
         }
         Icon(
             if (expanded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -246,7 +255,7 @@ private fun HighRow(item: HighWatchItem, quote: Quote?, expanded: Boolean, modif
 
 /** 展開內容：技術點，股價 = 2 年最高點 × (1 − 下跌百分比)；可調整技術點格數與每格下跌百分比 */
 @Composable
-private fun DropLevelsPanel(item: HighWatchItem, high: Double?, onApply: (Int, Double) -> Unit, onRemove: () -> Unit) {
+private fun DropLevelsPanel(item: HighWatchItem, high: Double?, price: Double?, onApply: (Int, Double) -> Unit, onRemove: () -> Unit) {
     val style = MaterialTheme.typography.bodyMedium
     val head = MaterialTheme.typography.bodySmall
     val color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -269,13 +278,23 @@ private fun DropLevelsPanel(item: HighWatchItem, high: Double?, onApply: (Int, D
         if (levels.isEmpty()) {
             Text("還沒有 2 年最高價，抓到後才能計算", style = head, color = color, modifier = Modifier.padding(vertical = 8.dp))
         } else {
+            val current = HighWatch.currentLevel(price, levels)
             levels.forEach { l ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Text(l.label, Modifier.weight(1f), style = style, fontWeight = FontWeight.Bold)
-                    Text("${plainNumber(l.dropPct)}%", Modifier.weight(1f), style = style, textAlign = TextAlign.End)
-                    Text(formatPrice(l.price), Modifier.weight(1f), style = style, textAlign = TextAlign.End)
+                // 目前所在的技術點整列用底色標示
+                val here = l == current
+                val bg = if (here) MaterialTheme.colorScheme.tertiaryContainer else Color.Transparent
+                val fg = if (here) MaterialTheme.colorScheme.onTertiaryContainer else Color.Unspecified
+                Row(Modifier.fillMaxWidth().background(bg).padding(horizontal = 4.dp, vertical = 4.dp)) {
+                    Text(if (here) "${l.label}（目前）" else l.label, Modifier.weight(1f), style = style, fontWeight = FontWeight.Bold, color = fg)
+                    Text("${plainNumber(l.dropPct)}%", Modifier.weight(1f), style = style, textAlign = TextAlign.End, color = fg)
+                    Text(formatPrice(l.price), Modifier.weight(1f), style = style, textAlign = TextAlign.End, color = fg)
                 }
             }
+            Text(
+                if (current == null) "現價高於 ${levels.first().label}，還沒跌到任何技術點"
+                else "現價在 ${current.label}：已跌到 ${current.label}，還沒到下一個技術點",
+                style = head, color = color, modifier = Modifier.padding(top = 4.dp),
+            )
         }
         // 調整這一檔的技術點格數與每格下跌百分比
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

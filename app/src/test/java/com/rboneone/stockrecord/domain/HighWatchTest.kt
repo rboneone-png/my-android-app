@@ -140,4 +140,14 @@ class HighWatchTest {
         assertEquals("P1", s.signal!!.level.label); assertEquals(80.0, s.anchor!!, 1e-9)
         assertEquals(60.0, HighWatch.spiderStep(null, 58.0, 100.0, 3, 20.0).anchor!!, 1e-9)
     }
+
+    @Test fun currentLevel_isDeepestReachedLevel() {
+        val levels = HighWatch.dropLevels(100.0)   // 90 80 70 60 50
+        assertEquals(null, HighWatch.currentLevel(95.0, levels))
+        assertEquals("P1", HighWatch.currentLevel(90.0, levels)!!.label)
+        assertEquals("P1", HighWatch.currentLevel(85.0, levels)!!.label)
+        assertEquals("P2", HighWatch.currentLevel(79.0, levels)!!.label)
+        assertEquals("P5", HighWatch.currentLevel(10.0, levels)!!.label)
+        assertEquals(null, HighWatch.currentLevel(null, levels))
+    }
 }

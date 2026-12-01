@@ -120,6 +120,13 @@ object HighWatch {
         else -> null
     }
 
+    /**
+     * 現價目前在哪個技術點：已跌到（價格 ≤ 技術點股價）的最深一個技術點；
+     * 還沒跌到 P1（現價高於 P1）、或沒有現價時為 null。例：P1=90、P2=80、現價 85 → P1；現價 79 → P2。
+     */
+    fun currentLevel(price: Double?, levels: List<DropLevel>): DropLevel? =
+        if (price == null) null else levels.lastOrNull { it.price >= price }
+
     /** 股價 = 最高點 × (1 − 下跌百分比)；還沒有最高價時回傳空清單；價格 ≤ 0 的格子略過 */
     fun dropLevels(high: Double?, count: Int = DEFAULT_LEVEL_COUNT, stepPct: Double = DEFAULT_STEP_PCT): List<DropLevel> =
         if (high == null || high <= 0 || count < 1 || stepPct <= 0) emptyList()
