@@ -147,21 +147,30 @@ class SettingsRepository(context: Context, userId: String) {
         _spiderNotify.value = on
     }
 
-    /** 網格通知每檔股票目前的基準價：存成「股票id|價格」 */
-    fun spiderAnchor(itemId: Long): Double? {
-        val prefix = "$itemId|"
-        return (prefs.getStringSet(KEY_SPIDER_ANCHORS, emptySet()) ?: emptySet())
-            .firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)?.toDoubleOrNull()
-    }
+    private fun loadAnchors(): Map<Long, Double> =
+        (prefs.getStringSet(KEY_SPIDER_ANCHORS, emptySet()) ?: emptySet()).mapNotNull {
+            val k = it.substringBefore('|').toLongOrNull()
+            val v = it.substringAfter('|', "").toDoubleOrNull()
+            if (k != null && v != null) k to v else null
+        }.toMap()
+
+    private val _spiderAnchors = MutableStateFlow(loadAnchors())
+    /** 網格通知每檔股票目前的基準價（股票id → 價格），畫面用來標示「目前在哪個技術點」 */
+    val spiderAnchors: StateFlow<Map<Long, Double>> = _spiderAnchors.asStateFlow()
+
+    fun spiderAnchor(itemId: Long): Double? = _spiderAnchors.value[itemId]
 
     fun setSpiderAnchor(itemId: Long, price: Double?) {
-        val prefix = "$itemId|"
-        val rest = (prefs.getStringSet(KEY_SPIDER_ANCHORS, emptySet()) ?: emptySet()).filterNot { it.startsWith(prefix) }.toSet()
-        prefs.edit().putStringSet(KEY_SPIDER_ANCHORS, if (price == null) rest else rest + (prefix + price)).apply()
+        val next = if (price == null) _spiderAnchors.value - itemId else _spiderAnchors.value + (itemId to price)
+        prefs.edit().putStringSet(KEY_SPIDER_ANCHORS, next.map { (k, v) -> "$k|$v" }.toSet()).apply()
+        _spiderAnchors.value = next
     }
 
     /** 重新開啟網格通知時清掉基準價，從目前價格重新開始 */
-    fun clearSpiderAnchors() { prefs.edit().remove(KEY_SPIDER_ANCHORS).apply() }
+    fun clearSpiderAnchors() {
+        prefs.edit().remove(KEY_SPIDER_ANCHORS).apply()
+        _spiderAnchors.value = emptyMap()
+    }
 
     private val _pledgeIncludeLeveraged = MutableStateFlow(prefs.getBoolean(KEY_PLEDGE_INCLUDE_LEV, true))
     /** 可質押股票總市值是否包含「正二」分類 */

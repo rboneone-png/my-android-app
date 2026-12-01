@@ -150,4 +150,17 @@ class HighWatchTest {
         assertEquals("P5", HighWatch.currentLevel(10.0, levels)!!.label)
         assertEquals(null, HighWatch.currentLevel(null, levels))
     }
+
+    @Test fun spiderView_matchesNotificationLogic() {
+        val levels = HighWatch.dropLevels(100.0)   // 90 80 70 60 50
+        val v = HighWatch.spiderView(80.0, levels)!!
+        assertEquals("P2", v.here.label); assertEquals("P1", v.sell!!.label); assertEquals("P3", v.buy!!.label)
+        // 最上、最下沒有更遠的技術點
+        assertEquals(null, HighWatch.spiderView(90.0, levels)!!.sell)
+        assertEquals(null, HighWatch.spiderView(50.0, levels)!!.buy)
+        // 基準價與通知的下一步一致：往上到賣點、往下到買點都會通知
+        assertEquals("P1", HighWatch.spiderStep(80.0, 90.5, 100.0).signal!!.level.label)
+        assertEquals("P3", HighWatch.spiderStep(80.0, 69.5, 100.0).signal!!.level.label)
+        assertEquals(null, HighWatch.spiderView(null, levels))
+    }
 }

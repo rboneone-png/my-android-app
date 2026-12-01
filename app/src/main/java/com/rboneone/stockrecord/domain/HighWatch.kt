@@ -127,6 +127,20 @@ object HighWatch {
     fun currentLevel(price: Double?, levels: List<DropLevel>): DropLevel? =
         if (price == null) null else levels.lastOrNull { it.price >= price }
 
+    /** 網格通知的目前位置：[here] 基準價所在的技術點，[sell] 往上的下一個賣點，[buy] 往下的下一個買點（沒有就是 null） */
+    data class SpiderView(val here: DropLevel, val sell: DropLevel?, val buy: DropLevel?)
+
+    /** 依網格通知的基準價，算出目前所在的技術點與下一個賣點、買點（和 [spiderStep] 的判斷一致） */
+    fun spiderView(anchor: Double?, levels: List<DropLevel>): SpiderView? {
+        if (anchor == null || levels.isEmpty()) return null
+        val here = levels.minByOrNull { Math.abs(it.price - anchor) } ?: return null
+        return SpiderView(
+            here,
+            levels.filter { it.price > anchor }.minByOrNull { it.price },
+            levels.filter { it.price < anchor }.maxByOrNull { it.price },
+        )
+    }
+
     /** 股價 = 最高點 × (1 − 下跌百分比)；還沒有最高價時回傳空清單；價格 ≤ 0 的格子略過 */
     fun dropLevels(high: Double?, count: Int = DEFAULT_LEVEL_COUNT, stepPct: Double = DEFAULT_STEP_PCT): List<DropLevel> =
         if (high == null || high <= 0 || count < 1 || stepPct <= 0) emptyList()

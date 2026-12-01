@@ -497,6 +497,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val pledgeIncludeLeveraged: StateFlow<Boolean> = settingsRepository.pledgeIncludeLeveraged
 
     val spiderNotify: StateFlow<Boolean> = settingsRepository.spiderNotify
+    val spiderAnchors: StateFlow<Map<Long, Double>> = settingsRepository.spiderAnchors
     fun setSpiderNotify(on: Boolean) {
         settingsRepository.setSpiderNotify(on)
         // 開啟後馬上檢查一次

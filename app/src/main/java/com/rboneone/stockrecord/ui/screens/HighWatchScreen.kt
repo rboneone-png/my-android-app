@@ -72,6 +72,8 @@ private val HIGH_DATE = DateTimeFormatter.ofPattern("yyyy/MM/dd")
 fun HighWatchTab(vm: AppViewModel, refreshSeconds: Int) {
     val list by vm.highWatch.collectAsStateWithLifecycle()
     val quotes by vm.quotes.collectAsStateWithLifecycle()
+    val spiderOn by vm.spiderNotify.collectAsStateWithLifecycle()
+    val anchors by vm.spiderAnchors.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<HighWatchItem?>(null) }
@@ -111,10 +113,14 @@ fun HighWatchTab(vm: AppViewModel, refreshSeconds: Int) {
                             Column {
                                 val quote = quotes[item.market to item.symbol]
                                 val open = item.id in expanded
+                                // 網格通知開啟時，用通知的基準價標示位置（還沒有基準價時用開啟時會取的最近技術點）
+                                val anchor = if (!spiderOn) null else anchors[item.id]
+                                    ?: HighWatch.spiderStep(null, quote?.price, HighWatch.effectiveHigh(item.highPrice, quote?.price), item.levelCount, item.stepPct).anchor
                                 HighRow(
                                     item,
                                     quote,
                                     open,
+                                    anchor,
                                     Modifier
                                         .longPressDraggableHandle(
                                             onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
@@ -129,6 +135,7 @@ fun HighWatchTab(vm: AppViewModel, refreshSeconds: Int) {
                                         item,
                                         HighWatch.effectiveHigh(item.highPrice, quote?.price),
                                         quote?.price,
+                                        anchor,
                                         onApply = { c, p -> vm.updateHighLevels(item, c, p) },
                                         onRemove = { removing = item },
                                     )
@@ -195,7 +202,7 @@ private fun HighHeader() {
 }
 
 @Composable
-private fun HighRow(item: HighWatchItem, quote: Quote?, expanded: Boolean, modifier: Modifier) {
+private fun HighRow(item: HighWatchItem, quote: Quote?, expanded: Boolean, anchor: Double?, modifier: Modifier) {
     val price = quote?.price
     val high = HighWatch.effectiveHigh(item.highPrice, price)
     val ratio = HighWatch.ratio(price, high)
@@ -236,14 +243,24 @@ private fun HighRow(item: HighWatchItem, quote: Quote?, expanded: Boolean, modif
                 color = if (newHigh) ProfitRed else Color.Unspecified,
             )
             if (newHigh) Text("創新高", style = sub, color = ProfitRed)
-            else HighWatch.currentLevel(price, HighWatch.dropLevels(high, item.levelCount, item.stepPct))?.let {
-                // 目前所在的技術點：用醒目的底色標示
-                Text(
-                    "在 ${it.label}", style = sub, fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.background(MaterialTheme.colorScheme.tertiaryContainer, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
-                )
+            else {
+                val levels = HighWatch.dropLevels(high, item.levelCount, item.stepPct)
+                val view = HighWatch.spiderView(anchor, levels)
+                val here = view?.here ?: HighWatch.currentLevel(price, levels)
+                here?.let {
+                    // 目前所在的技術點：用醒目的底色標示（網格通知開啟時是通知的基準價）
+                    Text(
+                        "在 ${it.label}", style = sub, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.tertiaryContainer, androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+                    )
+                    if (view != null) {
+                        val next = listOfNotNull(view.sell?.let { s -> "賣 ${s.label}" }, view.buy?.let { s -> "買 ${s.label}" }).joinToString("／")
+                        if (next.isNotEmpty()) Text(next, style = sub, color = subColor)
+                    }
+                }
             }
+        }
         }
         Icon(
             if (expanded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -255,7 +272,7 @@ private fun HighRow(item: HighWatchItem, quote: Quote?, expanded: Boolean, modif
 
 /** 展開內容：技術點，股價 = 2 年最高點 × (1 − 下跌百分比)；可調整技術點格數與每格下跌百分比 */
 @Composable
-private fun DropLevelsPanel(item: HighWatchItem, high: Double?, price: Double?, onApply: (Int, Double) -> Unit, onRemove: () -> Unit) {
+private fun DropLevelsPanel(item: HighWatchItem, high: Double?, price: Double?, anchor: Double?, onApply: (Int, Double) -> Unit, onRemove: () -> Unit) {
     val style = MaterialTheme.typography.bodyMedium
     val head = MaterialTheme.typography.bodySmall
     val color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -278,21 +295,31 @@ private fun DropLevelsPanel(item: HighWatchItem, high: Double?, price: Double?, 
         if (levels.isEmpty()) {
             Text("還沒有 2 年最高價，抓到後才能計算", style = head, color = color, modifier = Modifier.padding(vertical = 8.dp))
         } else {
-            val current = HighWatch.currentLevel(price, levels)
+            // 網格通知開啟時用通知的基準價標示位置，並標出下一個賣點、買點；沒開啟時標示現價已跌到的技術點
+            val view = HighWatch.spiderView(anchor, levels)
+            val current = view?.here ?: HighWatch.currentLevel(price, levels)
             levels.forEach { l ->
-                // 目前所在的技術點整列用底色標示
                 val here = l == current
                 val bg = if (here) MaterialTheme.colorScheme.tertiaryContainer else Color.Transparent
                 val fg = if (here) MaterialTheme.colorScheme.onTertiaryContainer else Color.Unspecified
+                val tag = when {
+                    here -> "（目前）"
+                    view?.sell == l -> "（賣點）"
+                    view?.buy == l -> "（買點）"
+                    else -> ""
+                }
                 Row(Modifier.fillMaxWidth().background(bg).padding(horizontal = 4.dp, vertical = 4.dp)) {
-                    Text(if (here) "${l.label}（目前）" else l.label, Modifier.weight(1f), style = style, fontWeight = FontWeight.Bold, color = fg)
+                    Text("${l.label}$tag", Modifier.weight(1f), style = style, fontWeight = FontWeight.Bold, color = fg)
                     Text("${plainNumber(l.dropPct)}%", Modifier.weight(1f), style = style, textAlign = TextAlign.End, color = fg)
                     Text(formatPrice(l.price), Modifier.weight(1f), style = style, textAlign = TextAlign.End, color = fg)
                 }
             }
             Text(
-                if (current == null) "現價高於 ${levels.first().label}，還沒跌到任何技術點"
-                else "現價在 ${current.label}：已跌到 ${current.label}，還沒到下一個技術點",
+                when {
+                    view != null -> "網格通知基準價在 ${view.here.label}：現價漲到 ${view.sell?.label ?: "（已無更高的技術點）"} 通知賣點、跌到 ${view.buy?.label ?: "（已無更低的技術點）"} 通知買點"
+                    current == null -> "現價高於 ${levels.first().label}，還沒跌到任何技術點"
+                    else -> "現價在 ${current.label}：已跌到 ${current.label}，還沒到下一個技術點"
+                },
                 style = head, color = color, modifier = Modifier.padding(top = 4.dp),
             )
         }
