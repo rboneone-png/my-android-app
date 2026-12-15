@@ -32,16 +32,16 @@ class AssetTrendTest {
     }
 
     @Test
-    fun soldStock_leavesAfterSellMonth_andCostFollowsAverageCost() {
+    fun soldStock_leavesAfterSellMonth_andCostFollowsFifo() {
         val trades = listOf(
             buy(1, "A", day(2026, 1, 5), 1000.0, 50.0),
-            buy(2, "A", day(2026, 2, 5), 1000.0, 70.0),     // 平均成本 60
-            sell(3, "A", day(2026, 3, 2), 1000.0, 80.0),    // 賣一半，剩 1000 股成本 60,000
+            buy(2, "A", day(2026, 2, 5), 1000.0, 70.0),
+            sell(3, "A", day(2026, 3, 2), 1000.0, 80.0),    // 沒指定批次：先進先出，賣掉 50 元那批，剩 1000 股成本 70,000
         )
         val bars = mapOf("A" to listOf(Bar(day(2026, 1, 30), 52.0), Bar(day(2026, 2, 27), 72.0), Bar(day(2026, 3, 13), 78.0)))
         val p = AssetTrend.compute(trades, emptyList(), bars, months, today)
         assertEquals(listOf(52_000.0, 144_000.0, 78_000.0), p.map { it.marketValue })
-        assertEquals(listOf(50_000.0, 120_000.0, 60_000.0), p.map { it.cost })
+        assertEquals(listOf(50_000.0, 120_000.0, 70_000.0), p.map { it.cost })
     }
 
     @Test
