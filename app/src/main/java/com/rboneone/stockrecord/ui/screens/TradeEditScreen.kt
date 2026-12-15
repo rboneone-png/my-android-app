@@ -71,6 +71,7 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
     val trades by vm.trades.collectAsStateWithLifecycle()
     val dividends by vm.dividends.collectAsStateWithLifecycle()
     val sellLots by vm.sellLots.collectAsStateWithLifecycle()
+    val pledges by vm.pledges.collectAsStateWithLifecycle()
     val isNew = tradeId == 0L
 
     var loaded by rememberSaveable { mutableStateOf(isNew) }
@@ -163,6 +164,18 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
         }
     }
 
+    // 賣出：已質押未歸還的股票不能賣（質押只有台股）
+    val pledgeText: String? = run {
+        val sym = symbol.trim().uppercase()
+        val qty = shares
+        if (type != TradeType.SELL || market != Market.TW || sym.isEmpty() || qty == null || qty <= 0) return@run null
+        val pledged = com.rboneone.stockrecord.domain.PledgeCalculator.pledgedOn(pledges, sym, date)
+        val others = trades.filter { it.id != tradeId && it.market == market && it.symbol == sym }
+        val held = Portfolio.sharesOn(others, dividends.filter { it.market == market && it.symbol == sym }, date)
+        com.rboneone.stockrecord.domain.PledgeCalculator.sellPledgeError(pledged, held, qty)
+    }
+    val blockText = shortageText ?: pledgeText
+
     // 賣出：這檔股票還沒賣掉的買進批次（編輯時，這筆自己選的批次算回來），只列賣出日期以前買進的
     val openLots = remember(trades, dividends, sellLots, market, symbol, tradeId, date, type) {
         val sym = symbol.trim().uppercase()
@@ -190,7 +203,7 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
             price == null || price <= 0 -> "請輸入正確的價格"
             fee < 0 || tax < 0 -> "手續費和稅金不能是負數"
             market == Market.US && fxText.isNotBlank() && (fxText.toAmountOrNull() ?: 0.0) <= 0 -> "匯率請輸入大於 0 的數字"
-            shortageText != null -> shortageText
+            blockText != null -> blockText
             lotsError != null -> lotsError
             else -> null
         }
@@ -343,6 +356,13 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
                 )
             }
             if (type == TradeType.SELL) {
+                val pledgedNow = if (market == Market.TW) com.rboneone.stockrecord.domain.PledgeCalculator.pledgedOn(pledges, symbol.trim().uppercase(), date) else 0.0
+                if (pledgedNow > 0) {
+                    Text(
+                        "這檔有 ${formatShares(pledgedNow)} 股已質押未歸還，不能賣出；賣出股數不可超過「持有 − 質押中」。",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
                 LotPicker(
                     market = market, lots = openLots, picked = picked, shares = shares, price = price,
                     unspecifiedHint = !isNew && !hadLots,
@@ -355,8 +375,8 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
                 label = { Text("備註（選填）") },
                 modifier = Modifier.fillMaxWidth(),
             )
-            (shortageText ?: error ?: lotsError.takeIf { picked.isNotEmpty() })?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(onClick = ::save, enabled = shortageText == null, modifier = Modifier.fillMaxWidth()) { Text("儲存") }
+            (blockText ?: error ?: lotsError.takeIf { picked.isNotEmpty() })?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(onClick = ::save, enabled = blockText == null, modifier = Modifier.fillMaxWidth()) { Text("儲存") }
         }
     }
 

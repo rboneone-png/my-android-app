@@ -67,6 +67,22 @@ data class PledgeView(
 data class PledgeCandidate(
     val symbol: String,
     val name: String,
+    /** [date] 當天還在質押中的股數：質押日期在當天（含）以前，而且還沒歸還（或歸還日在當天之後） */
+    fun pledgedOn(pledges: List<Pledge>, symbol: String, date: Long): Double =
+        pledges.filter { it.symbol == symbol && it.date <= date && (it.returnDate == null || it.returnDate > date) }
+            .sumOf { it.shares }
+
+    /**
+     * 賣出檢查：已質押未歸還的股票不能賣。[heldAfterOthers] 是賣出當天（不含這筆賣出）持有的股數，
+     * 賣出股數超過「持有 − 質押中」時回傳說明，否則回傳 null。只有台股有質押。
+     */
+    fun sellPledgeError(pledged: Double, heldAfterOthers: Double, sellShares: Double): String? {
+        if (pledged <= 0) return null
+        val sellable = maxOf(heldAfterOthers - pledged, 0.0)
+        if (sellShares <= sellable + 1e-9) return null
+        return "已質押未歸還 %,.0f 股不能賣出：當日持有 %,.0f 股，最多可賣 %,.0f 股，請先歸還質押".format(pledged, heldAfterOthers, sellable)
+    }
+
     /** 可質押股數：持股扣掉已質押股數後，無條件捨去到 1000 股的倍數 */
     val shares: Double,
     /** 沒有報價時為 null */
