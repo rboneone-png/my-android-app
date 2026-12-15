@@ -65,6 +65,7 @@ fun TradesScreen(
     val swipe by vm.swipeNav.collectAsStateWithLifecycle()
     var addMenu by remember { mutableStateOf(false) }
     val trades by vm.trades.collectAsStateWithLifecycle()
+    val unspecified by vm.unspecifiedSells.collectAsStateWithLifecycle()
     val dividends by vm.dividends.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf<Market?>(null) }
     // 已展開的日期（買賣、股利各自記錄），預設全部收合
@@ -144,7 +145,7 @@ fun TradesScreen(
                             openedTrades = if (open) openedTrades - date else openedTrades + date
                         }
                     }
-                    if (open) items(list, key = { it.id }) { TradeRow(it, onClick = { onTradeClick(it) }) }
+                    if (open) items(list, key = { it.id }) { TradeRow(it, it.id in unspecified, onClick = { onTradeClick(it) }) }
                 }
             }
         }
@@ -211,7 +212,7 @@ private fun DividendRow(d: Dividend, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TradeRow(t: Trade, onClick: () -> Unit) {
+private fun TradeRow(t: Trade, unspecifiedLot: Boolean, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -225,6 +226,16 @@ private fun TradeRow(t: Trade, onClick: () -> Unit) {
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                 )
+                if (unspecifiedLot) {
+                    // 舊版本留下的賣出：還沒指定賣的是哪一批買進，點進去可以選
+                    Text(
+                        "未指定批次", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.padding(end = 6.dp)
+                            .background(MaterialTheme.colorScheme.tertiaryContainer, androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp),
+                    )
+                }
                 Text(t.market.label, style = MaterialTheme.typography.labelMedium)
             }
             Row(Modifier.padding(top = 4.dp)) {

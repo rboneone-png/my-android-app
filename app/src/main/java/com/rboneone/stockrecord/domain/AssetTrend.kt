@@ -24,6 +24,7 @@ object AssetTrend {
         today: Long,
         /** 今天的即時價（有的話取代收盤價），key 為股票代號 */
         latest: Map<String, Double> = emptyMap(),
+        sellLots: List<com.rboneone.stockrecord.data.SellLot> = emptyList(),
     ): List<AssetPoint> {
         val sortedBars = bars.mapValues { (_, list) -> list.sortedBy { it.date } }
         val symbols = (trades.map { it.symbol } + dividends.map { it.symbol }).distinct()
@@ -43,7 +44,7 @@ object AssetTrend {
                 val shares = Portfolio.sharesOn(tradesUpTo.filter { it.symbol == s }, dividendsUpTo.filter { it.symbol == s }, date)
                 if (shares > 1e-9) shares * price(s, date) else 0.0
             }
-            val cost = Portfolio.build(tradesUpTo, dividendsUpTo).filter { it.isOpen }.sumOf { it.totalCost }
+            val cost = Portfolio.build(tradesUpTo, dividendsUpTo, sellLots).filter { it.isOpen }.sumOf { it.totalCost }
             AssetPoint(month, value, cost)
         }
     }

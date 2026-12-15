@@ -1,5 +1,6 @@
 package com.rboneone.stockrecord.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,6 +70,7 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val trades by vm.trades.collectAsStateWithLifecycle()
     val dividends by vm.dividends.collectAsStateWithLifecycle()
+    val sellLots by vm.sellLots.collectAsStateWithLifecycle()
     val isNew = tradeId == 0L
 
     var loaded by rememberSaveable { mutableStateOf(isNew) }
@@ -95,6 +97,10 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
     // 美股：這筆交易當時的美元兌台幣匯率；預設依交易日期自動帶入，可自行修改（帳務管理用它換算台幣）
     var fxText by rememberSaveable { mutableStateOf("") }
     var fxManual by rememberSaveable { mutableStateOf(false) }
+    // 賣出：選擇要賣出的買進批次（買進編號 → 這次從該批次賣出的股數）
+    val picked = remember { androidx.compose.runtime.mutableStateMapOf<Long, Double>() }
+    // 這筆賣出原本有沒有指定批次（有的話改動時一樣要選；舊版本留下的可以先不選）
+    var hadLots by remember { mutableStateOf(false) }
 
     LaunchedEffect(tradeId) {
         if (isNew) return@LaunchedEffect
@@ -106,6 +112,8 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
             taxType = t.taxType; feeText = plainNumber(t.fee); taxText = plainNumber(t.tax)
             note = t.note
             fxText = t.fxRate?.let { plainNumber(it) }.orEmpty(); fxManual = t.fxRate != null
+            vm.getSellLots(tradeId).forEach { picked[it.buyId] = (picked[it.buyId] ?: 0.0) + it.shares }
+            hadLots = picked.isNotEmpty()
             loaded = true
         }
     }
@@ -155,6 +163,23 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
         }
     }
 
+    // 賣出：這檔股票還沒賣掉的買進批次（編輯時，這筆自己選的批次算回來），只列賣出日期以前買進的
+    val openLots = remember(trades, dividends, sellLots, market, symbol, tradeId, date, type) {
+        val sym = symbol.trim().uppercase()
+        if (type == TradeType.SELL && sym.isNotEmpty()) {
+            Portfolio.openLots(trades, dividends, sellLots, market, sym, excludeSellId = tradeId).filter { it.date <= date }
+        } else emptyList()
+    }
+    val pickedTotal = picked.values.sum()
+    val lotsRequired = type == TradeType.SELL && openLots.isNotEmpty() && (isNew || hadLots || picked.isNotEmpty())
+    val lotsError: String? = when {
+        !lotsRequired -> null
+        shares == null || shares <= 0 -> null
+        picked.isEmpty() -> "請在下方選擇要賣出的買進批次"
+        Math.abs(pickedTotal - shares) > 1e-6 -> "已選 ${formatShares(pickedTotal)} 股，賣出 ${formatShares(shares)} 股，數量要一致"
+        else -> null
+    }
+
     fun save() {
         val sym = symbol.trim().uppercase()
         val fee = feeText.toAmountOrNull() ?: 0.0
@@ -166,6 +191,7 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
             fee < 0 || tax < 0 -> "手續費和稅金不能是負數"
             market == Market.US && fxText.isNotBlank() && (fxText.toAmountOrNull() ?: 0.0) <= 0 -> "匯率請輸入大於 0 的數字"
             shortageText != null -> shortageText
+            lotsError != null -> lotsError
             else -> null
         }
         if (error != null) return
@@ -185,7 +211,9 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
                 taxType = taxType,
                 note = note.trim(),
                 fxRate = if (market == Market.US) fxText.toAmountOrNull()?.takeIf { it > 0 } else null,
-            )
+            ),
+            // 賣出：有選批次就一併存起來；舊版本留下的賣出沒選就不動
+            lots = if (type == TradeType.SELL && picked.isNotEmpty()) picked.map { it.key to it.value } else null,
         )
         onDone()
     }
@@ -212,6 +240,7 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
         ) {
             ChipRow(Market.entries, market, { it.label }) {
                 market = it
+                picked.clear()
                 taxType = Valuation.defaultTaxType(it, symbol.trim())
                 if (symbol.isNotBlank()) nameManual = false
             }
@@ -221,6 +250,7 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
                 value = symbol,
                 onValueChange = {
                     symbol = it
+                    picked.clear()
                     nameManual = false
                     taxType = Valuation.defaultTaxType(market, it.trim())
                 },
@@ -312,13 +342,20 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            if (type == TradeType.SELL) {
+                LotPicker(
+                    market = market, lots = openLots, picked = picked, shares = shares, price = price,
+                    unspecifiedHint = !isNew && !hadLots,
+                    onPick = { error = null },
+                )
+            }
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
                 label = { Text("備註（選填）") },
                 modifier = Modifier.fillMaxWidth(),
             )
-            (shortageText ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            (shortageText ?: error ?: lotsError.takeIf { picked.isNotEmpty() })?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(onClick = ::save, enabled = shortageText == null, modifier = Modifier.fillMaxWidth()) { Text("儲存") }
         }
     }
@@ -422,4 +459,78 @@ fun NumberField(
         },
         modifier = modifier,
     )
+}
+
+/**
+ * 賣出：列出還沒賣掉的買進批次，點選要賣出的批次（再點一次取消）。
+ * 依點選順序分配股數：每批最多拿剩餘股數，湊到賣出股數為止。顯示每批的買價與依成交價估算的損益。
+ */
+@Composable
+private fun LotPicker(
+    market: Market,
+    lots: List<Portfolio.OpenLot>,
+    picked: androidx.compose.runtime.snapshots.SnapshotStateMap<Long, Double>,
+    shares: Double?,
+    price: Double?,
+    unspecifiedHint: Boolean,
+    onPick: () -> Unit,
+) {
+    Text("選擇要賣出的買進批次", style = MaterialTheme.typography.labelLarge)
+    if (lots.isEmpty()) {
+        Text(
+            "這檔股票沒有還沒賣出的買進紀錄（請先輸入股票代號、確認買進日期在賣出日期之前）",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    if (unspecifiedHint) {
+        Text(
+            "這筆賣出是舊版本留下的，還沒指定賣的是哪一批買進，目前用先進先出暫代。選好批次後儲存，成本與已實現損益就會改用你選的批次。",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
+        )
+    }
+    val unit = if (market == Market.TW) "張數 = 股數 ÷ 1000" else ""
+    val need = shares ?: 0.0
+    Text(
+        "已選 ${formatShares(picked.values.sum())} / 賣出 ${formatShares(need)} 股" + if (unit.isNotEmpty()) "（$unit）" else "",
+        style = MaterialTheme.typography.bodySmall,
+        color = if (picked.isNotEmpty() && Math.abs(picked.values.sum() - need) > 1e-6) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    lots.forEach { lot ->
+        val chosen = picked[lot.buyId]
+        val selected = chosen != null
+        val label = if (lot.buyId < 0) "配股" else "買進"
+        androidx.compose.material3.Card(
+            colors = androidx.compose.material3.CardDefaults.cardColors(
+                containerColor = if (selected) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+            modifier = Modifier.fillMaxWidth().clickable {
+                if (selected) picked.remove(lot.buyId)
+                else {
+                    val left = need - picked.values.sum()
+                    if (left > 1e-9) picked[lot.buyId] = minOf(lot.shares, left)
+                }
+                onPick()
+            },
+        ) {
+            Column(Modifier.padding(12.dp)) {
+                Row {
+                    Text(
+                        "${if (selected) "✔ " else ""}$label ${formatDate(lot.date)}",
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else null,
+                    )
+                    Text("剩 ${formatShares(lot.shares)} 股", style = MaterialTheme.typography.bodyMedium)
+                }
+                val cost = "成本 ${com.rboneone.stockrecord.ui.formatPrice(lot.unitCost)} / 股"
+                val take = chosen ?: minOf(lot.shares, if (need > 0) need else lot.shares)
+                val est = price?.takeIf { it > 0 }?.let { (it - lot.unitCost) * take }
+                Text(
+                    cost + (if (selected) "　賣出 ${formatShares(chosen!!)} 股" else "") +
+                        (est?.let { "　預估損益 ${formatMoney(market, it)}" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }

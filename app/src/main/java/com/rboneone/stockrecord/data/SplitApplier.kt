@@ -36,7 +36,19 @@ object SplitApplier {
             // 在交易裡再確認一次狀態：同時有兩處（畫面與背景）檢查到期時，不會調整兩次
             val current = db.stockSplitDao().get(split.id) ?: return@withTransaction
             if (current.applied == forward) return@withTransaction
-            db.tradeDao().getAll().forEach { t ->
+            val before = db.tradeDao().getAll()
+            val dividendDates = db.dividendDao().getAll().associate { it.id to it.date }
+            // 指定賣出批次的股數：賣出與買進（或配股）都在恢復交易日之前才要跟著換算
+            val tradeInfo = before.associateBy { it.id }
+            db.sellLotDao().getAll().forEach { l ->
+                val sell = tradeInfo[l.sellId] ?: return@forEach
+                if (sell.market != split.market || sell.symbol != split.symbol || sell.date >= split.resumeDate) return@forEach
+                val buyDate = if (l.buyId > 0) tradeInfo[l.buyId]?.date else dividendDates[-l.buyId]
+                if (buyDate == null || buyDate >= split.resumeDate) return@forEach
+                val v = if (forward) l.shares * split.ratio else l.shares / split.ratio
+                db.sellLotDao().updateShares(l.id, Math.round(v * 1_000_000) / 1_000_000.0)
+            }
+            before.forEach { t ->
                 val n = SplitMath.adjustTrade(t, split, forward)
                 if (n != t) db.tradeDao().upsert(n)
             }

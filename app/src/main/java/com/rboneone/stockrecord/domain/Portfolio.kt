@@ -2,6 +2,7 @@ package com.rboneone.stockrecord.domain
 
 import com.rboneone.stockrecord.data.Dividend
 import com.rboneone.stockrecord.data.Market
+import com.rboneone.stockrecord.data.SellLot
 import com.rboneone.stockrecord.data.Trade
 import com.rboneone.stockrecord.data.TradeType
 
@@ -26,7 +27,10 @@ data class Holding(
     val isOpen: Boolean get() = shares > 0
 }
 
-/** 以平均成本法計算持股與已實現損益 */
+/**
+ * 以「買進批次」計算持股成本與已實現損益：每一筆買進是一個批次，賣出時從指定的批次扣除，成本用該批次的買價（含買進手續費）。
+ * 沒有指定批次的賣出（舊版本留下的）用先進先出暫代；配股視為成本 0 的批次。
+ */
 object Portfolio {
     private const val EPSILON = 1e-9
 
@@ -50,7 +54,7 @@ object Portfolio {
         override val id get() = dividend.id
     }
 
-    fun build(trades: List<Trade>, dividends: List<Dividend> = emptyList()): List<Holding> {
+    fun build(trades: List<Trade>, dividends: List<Dividend> = emptyList(), sellLots: List<SellLot> = emptyList()): List<Holding> {
         val keys = (trades.map { it.market to it.symbol } + dividends.map { it.market to it.symbol }).distinct()
         return keys.map { (market, symbol) ->
             buildOne(
@@ -58,38 +62,73 @@ object Portfolio {
                 symbol,
                 trades.filter { it.market == market && it.symbol == symbol },
                 dividends.filter { it.market == market && it.symbol == symbol },
-            )
+                sellLots,
+            ).holding
         }.sortedWith(compareBy({ it.market }, { it.symbol }))
     }
 
-    /** 列出每一筆賣出實現的損益（平均成本法），依日期排序 */
-    fun realizedEvents(trades: List<Trade>, dividends: List<Dividend> = emptyList()): List<RealizedEvent> {
+    /** 列出每一筆賣出實現的損益（依買進批次的成本），依日期排序 */
+    fun realizedEvents(trades: List<Trade>, dividends: List<Dividend> = emptyList(), sellLots: List<SellLot> = emptyList()): List<RealizedEvent> {
         val events = mutableListOf<RealizedEvent>()
         val keys = trades.map { it.market to it.symbol }.distinct()
         for ((market, symbol) in keys) {
-            buildOne(
+            events += buildOne(
                 market,
                 symbol,
                 trades.filter { it.market == market && it.symbol == symbol },
                 dividends.filter { it.market == market && it.symbol == symbol },
-                events,
-            )
+                sellLots,
+            ).events
         }
         return events.sortedWith(compareBy({ it.date }, { it.symbol }))
     }
+
+    /** 還沒指定買進批次的賣出（舊版本留下的，或指定的批次已經對不上），回傳賣出交易的編號 */
+    fun unspecifiedSells(trades: List<Trade>, dividends: List<Dividend>, sellLots: List<SellLot>): Set<Long> =
+        realizedEvents(trades, dividends, sellLots).filter { !it.specified }.map { it.sellId }.toSet()
+
+    /** 一個還沒賣掉的買進批次（[buyId] 為負數代表配股） */
+    data class OpenLot(val buyId: Long, val date: Long, val price: Double, val shares: Double, val unitCost: Double)
+
+    /**
+     * 某檔股票目前還沒賣掉的買進批次（依日期由舊到新），可排除一筆賣出（編輯那筆賣出時，它自己選的批次要算回來）。
+     * 用來讓使用者選擇「要賣哪一批」。
+     */
+    fun openLots(
+        trades: List<Trade>,
+        dividends: List<Dividend>,
+        sellLots: List<SellLot>,
+        market: Market,
+        symbol: String,
+        excludeSellId: Long = 0,
+    ): List<OpenLot> =
+        buildOne(
+            market, symbol,
+            trades.filter { it.market == market && it.symbol == symbol && it.id != excludeSellId },
+            dividends.filter { it.market == market && it.symbol == symbol },
+            sellLots.filter { it.sellId != excludeSellId },
+        ).lots.filter { it.shares > EPSILON }
+            .map { OpenLot(it.id, it.date, it.price, it.shares, it.unitCost) }
+            .sortedWith(compareBy({ it.date }, { it.buyId }))
+
+    private class Lot(val id: Long, val date: Long, val price: Double, var shares: Double, val unitCost: Double)
+
+    private class Built(val holding: Holding, val events: List<RealizedEvent>, val lots: List<Lot>)
 
     private fun buildOne(
         market: Market,
         symbol: String,
         trades: List<Trade>,
         dividends: List<Dividend>,
-        realizedOut: MutableList<RealizedEvent>? = null,
-    ): Holding {
+        sellLots: List<SellLot>,
+    ): Built {
         var shares = 0.0
-        var cost = 0.0
         var realized = 0.0
         var dividendsSinceOpen = 0.0
         var dividendIncome = 0.0
+        val lots = mutableListOf<Lot>()
+        val realizedOut = mutableListOf<RealizedEvent>()
+        val bySell = sellLots.groupBy { it.sellId }
         val events = (trades.map { TradeEvent(it) } + dividends.map { DividendEvent(it) })
             .sortedWith(compareBy({ it.date }, { it.order }, { it.id }))
         for (e in events) {
@@ -98,7 +137,8 @@ object Portfolio {
                     val d = e.dividend
                     dividendIncome += d.netCash
                     if (shares > EPSILON) dividendsSinceOpen += d.netCash
-                    // 股票股利：股數增加、成本不變
+                    // 股票股利：股數增加、成本 0 的批次（總成本不變）
+                    if (d.stockShares > EPSILON) lots += Lot(-d.id, d.date, 0.0, d.stockShares, 0.0)
                     shares += d.stockShares
                 }
                 is TradeEvent -> {
@@ -106,19 +146,44 @@ object Portfolio {
                     when (t.type) {
                         TradeType.BUY -> {
                             shares += t.shares
-                            cost += t.amount + t.fee
+                            lots += Lot(t.id, t.date, t.price, t.shares, if (t.shares > 0) (t.amount + t.fee) / t.shares else 0.0)
                         }
                         TradeType.SELL -> {
-                            val avg = if (shares > EPSILON) cost / shares else 0.0
-                            val costOut = avg * t.shares
+                            // 指定的批次要全部對得上（批次存在、剩餘股數夠、合計等於賣出股數）才採用，否則先進先出
+                            val picked = bySell[t.id].orEmpty()
+                            val specified = picked.isNotEmpty() && run {
+                                val sum = picked.sumOf { it.shares }
+                                Math.abs(sum - t.shares) < 1e-6 &&
+                                    picked.groupBy { it.buyId }.all { (id, list) ->
+                                        val lot = lots.firstOrNull { it.id == id }
+                                        lot != null && lot.date <= t.date && list.sumOf { it.shares } <= lot.shares + 1e-6
+                                    }
+                            }
+                            var costOut = 0.0
+                            if (specified) {
+                                for (p in picked) {
+                                    val lot = lots.first { it.id == p.buyId }
+                                    lot.shares -= p.shares
+                                    costOut += p.shares * lot.unitCost
+                                }
+                            } else {
+                                var need = t.shares
+                                for (lot in lots.sortedWith(compareBy({ it.date }, { it.id }))) {
+                                    if (need <= EPSILON) break
+                                    if (lot.shares <= EPSILON) continue
+                                    val take = minOf(lot.shares, need)
+                                    lot.shares -= take
+                                    costOut += take * lot.unitCost
+                                    need -= take
+                                }
+                            }
                             val pnl = t.amount - t.fee - t.tax - costOut
                             realized += pnl
-                            realizedOut?.add(RealizedEvent(t.date, market, symbol, t.name, t.shares, t.price, costOut, pnl))
+                            realizedOut += RealizedEvent(t.date, market, symbol, t.name, t.shares, t.price, costOut, pnl, t.id, specified)
                             shares -= t.shares
-                            cost -= costOut
                             if (shares < EPSILON) {
                                 shares = 0.0
-                                cost = 0.0
+                                lots.clear()
                                 dividendsSinceOpen = 0.0
                             }
                         }
@@ -126,10 +191,11 @@ object Portfolio {
                 }
             }
         }
+        val cost = lots.sumOf { it.shares * it.unitCost }
         val name = (trades.map { it.date to it.name } + dividends.map { it.date to it.name })
             .sortedBy { it.first }
             .lastOrNull { it.second.isNotBlank() }?.second ?: symbol
-        return Holding(market, symbol, name, shares, cost, realized, dividendsSinceOpen, dividendIncome)
+        return Built(Holding(market, symbol, name, shares, cost, realized, dividendsSinceOpen, dividendIncome), realizedOut, lots)
     }
 
     /**
@@ -192,8 +258,12 @@ data class RealizedEvent(
     val name: String,
     val shares: Double,
     val price: Double,
-    /** 賣出部分的成本（平均成本 × 股數） */
+    /** 賣出部分的成本（依賣掉的買進批次） */
     val cost: Double,
     /** 已實現損益（扣除手續費與交易稅） */
     val pnl: Double,
+    /** 這筆賣出的交易編號 */
+    val sellId: Long = 0,
+    /** 是否已指定買進批次（false = 先進先出暫代） */
+    val specified: Boolean = true,
 )

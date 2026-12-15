@@ -115,6 +115,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val cashFlowDao = db.cashFlowDao()
     private val loanDao = db.loanDao()
     private val splitDao = db.stockSplitDao()
+    private val sellLotDao = db.sellLotDao()
     private val settingsRepository = app.settings(userId)
     private val marketRepository = app.marketRepository(userId)
 
@@ -124,7 +125,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val dividends: StateFlow<List<Dividend>> = dividendDao.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val holdings: StateFlow<List<Holding>> = combine(trades, dividends) { t, d -> Portfolio.build(t, d) }
+    /** 指定賣出批次（哪一筆賣出賣掉哪一筆買進的幾股） */
+    val sellLots: StateFlow<List<com.rboneone.stockrecord.data.SellLot>> = sellLotDao.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 還沒指定買進批次的賣出（舊版本留下的），用先進先出暫代 */
+    val unspecifiedSells: StateFlow<Set<Long>> = combine(trades, dividends, sellLots) { t, d, l -> Portfolio.unspecifiedSells(t, d, l) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    val holdings: StateFlow<List<Holding>> = combine(trades, dividends, sellLots) { t, d, l -> Portfolio.build(t, d, l) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val settings: StateFlow<FeeSettings> = settingsRepository.settings
@@ -445,7 +454,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val points = AssetTrend.compute(
                 trades, dividends,
                 bars.mapNotNull { (sym, b) -> b?.let { sym to it } }.toMap(),
-                months, today, latest,
+                months, today, latest, sellLotDao.getAll(),
             )
             _assetTrend.value = AssetTrendState(
                 market, points = points,
@@ -692,8 +701,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // ---- 圖表與匯出 ----
 
     /** 最近 12 個月的已實現損益與股利（依市場） */
-    val monthlyIncome: StateFlow<Map<Market, List<MonthIncome>>> = combine(trades, dividends) { t, d ->
-        val events = Portfolio.realizedEvents(t, d)
+    val monthlyIncome: StateFlow<Map<Market, List<MonthIncome>>> = combine(trades, dividends, sellLots) { t, d, l ->
+        val events = Portfolio.realizedEvents(t, d, l)
         Market.entries.associateWith { MonthlyIncome.build(it, events, d) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
@@ -711,12 +720,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val dividends = dividendDao.getAll()
                 val quotes = db.marketDao().getQuotes().associateBy { it.market to it.symbol }
                 val names = marketRepository.observeInfo().first().associate { (it.market to it.symbol) to it.name }
-                val portfolio = Valuation.build(Portfolio.build(trades, dividends), quotes, names, settings.value)
+                val portfolio = Valuation.build(Portfolio.build(trades, dividends, sellLotDao.getAll()), quotes, names, settings.value)
                 val categories = categoryDao.getAll().associate { (it.market to it.symbol) to it.category }
                 val pledges = PledgeCalculator.build(
                     pledgeDao.getAll(), quotes, portfolio, categories, pledgeIncludeLeveraged.value,
                 )
-                val sheets = ExcelExporter.buildSheets(trades, dividends, portfolio, categories, pledges)
+                val sheets = ExcelExporter.buildSheets(trades, dividends, portfolio, categories, pledges, sellLotDao.getAll())
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val out = app.contentResolver.openOutputStream(uri, "wt") ?: error("無法寫入檔案")
                     out.use { XlsxWriter.write(sheets, it) }
@@ -782,9 +791,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun getTrade(id: Long): Trade? = tradeDao.get(id)
 
-    fun saveTrade(trade: Trade) {
+    /** 這筆賣出指定的買進批次 */
+    suspend fun getSellLots(sellId: Long): List<com.rboneone.stockrecord.data.SellLot> =
+        sellLotDao.getAll().filter { it.sellId == sellId }
+
+    /**
+     * [lots]：這筆賣出指定的買進批次（買進編號 → 股數）；null 表示不更動（例如舊的賣出沒有重新指定）。
+     * 買進則會清掉它原本可能留下的賣出批次。
+     */
+    fun saveTrade(trade: Trade, lots: List<Pair<Long, Double>>? = null) {
         viewModelScope.launch {
-            tradeDao.upsert(trade)
+            val newId = tradeDao.upsert(trade)
+            val id = if (newId > 0) newId else trade.id
+            if (trade.type == com.rboneone.stockrecord.data.TradeType.BUY) sellLotDao.deleteForSell(id)
+            else if (lots != null) sellLotDao.replaceForSell(id, lots.map { com.rboneone.stockrecord.data.SellLot(0, id, it.first, it.second) })
             if (trade.market == Market.US && trade.fxRate == null) backfillFxRates()
             // 補登分割前的買賣（用原股數與原價格）時，自動調整成分割後
             repairSplitData()
@@ -792,7 +812,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteTrade(trade: Trade) {
-        viewModelScope.launch { tradeDao.delete(trade) }
+        viewModelScope.launch {
+            tradeDao.delete(trade)
+            sellLotDao.deleteForSell(trade.id)
+            sellLotDao.deleteForBuy(trade.id)
+        }
     }
 
     suspend fun getDividend(id: Long): Dividend? = dividendDao.get(id)

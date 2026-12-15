@@ -45,6 +45,7 @@ class SyncManager(private val app: StockApp) {
             cashFlows = db.cashFlowDao().getAll(),
             loans = db.loanDao().getAll(),
             splits = db.stockSplitDao().getAll(),
+            sellLots = db.sellLotDao().getAll(),
             clecLivingCost = app.settings(userId).clecLivingCost.value,
             clecMethod = app.settings(userId).clecMethod.value,
             addonMethod = app.settings(userId).addonMethod.value,
@@ -140,6 +141,8 @@ class SyncManager(private val app: StockApp) {
             db.loanDao().deleteAll()
             db.loanDao().insertAll(data.loans)
             db.stockSplitDao().deleteAll()
+            db.sellLotDao().deleteAll()
+            db.sellLotDao().insertAll(data.sellLots)
             db.stockSplitDao().insertAll(data.splits)
             db.stockSplitDao().insertAll(SplitMath.splitsToCarryOver(deviceSplits, data.splits))
         }

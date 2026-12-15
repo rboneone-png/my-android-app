@@ -12,18 +12,19 @@ class PortfolioTest {
         Trade(id, Market.TW, "2330", "台積電", type, date, shares, price, fee, tax)
 
     @Test
-    fun averageCost_andRealizedPnl() {
+    fun fifoCost_andRealizedPnl_whenNoLotSpecified() {
         val trades = listOf(
             trade(1, TradeType.BUY, 1, 1000.0, 500.0, 200.0),  // 成本 500,200
             trade(2, TradeType.BUY, 2, 1000.0, 600.0, 239.0),  // 成本 600,239，合計 1,100,439
             trade(3, TradeType.SELL, 3, 1000.0, 700.0, 279.0, 2100.0),
         )
         val h = Portfolio.build(trades).single()
+        // 沒指定批次：先進先出，賣掉最早那批（成本 500,200）
         assertEquals(1000.0, h.shares, 0.0)
-        assertEquals(550.2195, h.avgCost, 1e-6)
-        // 700,000 - 279 - 2,100 - 550,219.5 = 147,401.5
-        assertEquals(147_401.5, h.realizedPnl, 1e-6)
-        assertEquals(550_219.5, h.totalCost, 1e-6)
+        assertEquals(600.239, h.avgCost, 1e-6)
+        // 700,000 - 279 - 2,100 - 500,200 = 197,421
+        assertEquals(197_421.0, h.realizedPnl, 1e-6)
+        assertEquals(600_239.0, h.totalCost, 1e-6)
     }
 
     @Test

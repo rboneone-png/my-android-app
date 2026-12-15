@@ -34,8 +34,9 @@ object ExcelExporter {
         portfolio: PortfolioView?,
         categories: Map<Pair<Market, String>, AssetCategory>,
         pledges: PledgeView?,
+        sellLots: List<com.rboneone.stockrecord.data.SellLot> = emptyList(),
     ): List<Sheet> {
-        val realized = Portfolio.realizedEvents(trades, dividends)
+        val realized = Portfolio.realizedEvents(trades, dividends, sellLots)
         return listOf(
             Sheet(
                 "交易紀錄",

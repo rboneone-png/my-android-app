@@ -18,8 +18,9 @@ interface TradeDao {
     @Query("SELECT * FROM trades WHERE id = :id")
     suspend fun get(id: Long): Trade?
 
+    /** 新增時回傳新的編號；修改時回傳 -1 */
     @Upsert
-    suspend fun upsert(trade: Trade)
+    suspend fun upsert(trade: Trade): Long
 
     @Delete
     suspend fun delete(trade: Trade)

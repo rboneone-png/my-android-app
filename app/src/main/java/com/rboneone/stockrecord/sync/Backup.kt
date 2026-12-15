@@ -61,6 +61,8 @@ data class BackupData(
     val addonInvested: Double? = null,
     /** 網格投資通知開關（舊版備份沒有，視為關閉） */
     val spiderNotify: Boolean = false,
+    /** 指定賣出批次（舊版備份沒有，賣出用先進先出暫代） */
+    val sellLots: List<com.rboneone.stockrecord.data.SellLot> = emptyList(),
 )
 
 /** 備份檔格式（JSON），只含密碼的加鹽雜湊值，不含明碼 */
@@ -158,9 +160,14 @@ object Backup {
                     .put("applied", it.applied)
             )
         }
+        val sellLots = JSONArray()
+        data.sellLots.forEach {
+            sellLots.put(JSONObject().put("sellId", it.sellId).put("buyId", it.buyId).put("shares", it.shares))
+        }
         return JSONObject()
             .put("version", VERSION)
             .put("splits", splits)
+            .put("sellLots", sellLots)
             .put("loans", loans)
             .put("clecLivingCost", data.clecLivingCost)
             .put("clecMethod", data.clecMethod)
@@ -359,6 +366,14 @@ object Backup {
                 }.getOrNull()
             }
         } ?: emptyList()
+        val sellLots = root.optJSONArray("sellLots")?.let { a ->
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.getJSONObject(i)
+                runCatching {
+                    com.rboneone.stockrecord.data.SellLot(0, o.getLong("sellId"), o.getLong("buyId"), o.getDouble("shares"))
+                }.getOrNull()
+            }
+        } ?: emptyList()
         val splits = root.optJSONArray("splits")?.let { a ->
             (0 until a.length()).mapNotNull { i ->
                 val o = a.getJSONObject(i)
@@ -397,6 +412,7 @@ object Backup {
             root.optDouble("addonTranches", 0.0).takeUnless { it.isNaN() } ?: 0.0,
             if (root.has("addonInvested")) root.optDouble("addonInvested") else null,
             root.optBoolean("spiderNotify", false),
+            sellLots,
         )
     }
 }
