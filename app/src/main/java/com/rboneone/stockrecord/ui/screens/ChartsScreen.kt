@@ -68,10 +68,15 @@ private const val MAX_SLICES = 8
 private data class Slice(val label: String, val value: Double, val color: Color)
 
 @Composable
-fun ChartsScreen(vm: AppViewModel, onBack: () -> Unit) {
+fun ChartsScreen(vm: AppViewModel, onBack: () -> Unit, gridOnly: Boolean = false) {
     val swipe by vm.swipeNav.collectAsStateWithLifecycle()
-    val portfolio by vm.portfolio.collectAsStateWithLifecycle()
-    val monthly by vm.monthlyIncome.collectAsStateWithLifecycle()
+    val mainPortfolio by vm.portfolio.collectAsStateWithLifecycle()
+    val gridPortfolio by vm.gridPortfolio.collectAsStateWithLifecycle()
+    val mainMonthly by vm.monthlyIncome.collectAsStateWithLifecycle()
+    val gridMonthly by vm.gridMonthlyIncome.collectAsStateWithLifecycle()
+    // 網格分頁的圖表只統計網格內的股票
+    val portfolio = if (gridOnly) gridPortfolio else mainPortfolio
+    val monthly = if (gridOnly) gridMonthly else mainMonthly
     val message by vm.message.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var market by rememberSaveable { mutableStateOf(Market.TW) }
@@ -88,12 +93,12 @@ fun ChartsScreen(vm: AppViewModel, onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
-            "圖表",
+            if (gridOnly) "網格圖表" else "圖表",
             navigationIcon = {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
             },
             actions = {
-                TextButton(onClick = { exportLauncher.launch(vm.exportFileName()) }) { Text("匯出 Excel") }
+                if (!gridOnly) TextButton(onClick = { exportLauncher.launch(vm.exportFileName()) }) { Text("匯出 Excel") }
             },
         )
         TabRow(selectedTabIndex = market.ordinal) {

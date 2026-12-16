@@ -87,7 +87,9 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
     SETTINGS("settings", "設定", Icons.Filled.Settings),
 }
 
-private const val RECORDS_ROUTE = "records"
+private const val RECORDS_ROUTE = "records?grid={grid}"
+private fun recordsRoute(grid: Boolean = false) = "records?grid=$grid"
+private fun chartsRoute(grid: Boolean = false) = "charts?grid=$grid"
 private const val MONTHLY_ROUTE = "monthly"
 private const val ALERTS_ROUTE = "alerts"
 private const val SPLIT_PICK_ROUTE = "split-pick"
@@ -197,8 +199,8 @@ fun StockRecordApp(vm: AppViewModel) {
                             launchSingleTop = true
                         }
                     },
-                    onOpenCharts = { nav.navigate("charts") },
-                    onOpenRecords = { nav.navigate(RECORDS_ROUTE) },
+                    onOpenCharts = { nav.navigate(chartsRoute()) },
+                    onOpenRecords = { nav.navigate(recordsRoute()) },
                     onOpenMonthly = { nav.navigate(MONTHLY_ROUTE) },
                 )
             }
@@ -212,8 +214,9 @@ fun StockRecordApp(vm: AppViewModel) {
                             launchSingleTop = true
                         }
                     },
-                    onOpenCharts = { nav.navigate("charts") },
-                    onOpenRecords = { nav.navigate(RECORDS_ROUTE) },
+                    // 網格分頁的紀錄與圖表只含網格的項目
+                    onOpenCharts = { nav.navigate(chartsRoute(grid = true)) },
+                    onOpenRecords = { nav.navigate(recordsRoute(grid = true)) },
                     onOpenMonthly = { nav.navigate(MONTHLY_ROUTE) },
                     grid = true,
                 )
@@ -271,7 +274,12 @@ fun StockRecordApp(vm: AppViewModel) {
                     onDone = { nav.popBackStack() },
                 )
             }
-            composable("charts") { ChartsScreen(vm, onBack = { nav.popBackStack() }) }
+            composable(
+                "charts?grid={grid}",
+                arguments = listOf(navArgument("grid") { type = NavType.BoolType; defaultValue = false }),
+            ) { entry ->
+                ChartsScreen(vm, onBack = { nav.popBackStack() }, gridOnly = entry.arguments?.getBoolean("grid") ?: false)
+            }
             composable(Tab.ALLOCATION.route) { AllocationScreen(vm) }
             composable(Tab.PLEDGE.route) {
                 PledgeScreen(
@@ -317,15 +325,20 @@ fun StockRecordApp(vm: AppViewModel) {
             // 月報酬：由持股上方的「月報酬」按鈕進入
             composable(MONTHLY_ROUTE) { MonthlyReturnScreen(vm, onBack = { nav.popBackStack() }) }
             // 紀錄由持股上方的按鈕進入，不在下方導覽列
-            composable(RECORDS_ROUTE) {
+            composable(
+                RECORDS_ROUTE,
+                arguments = listOf(navArgument("grid") { type = NavType.BoolType; defaultValue = false }),
+            ) { entry ->
+                val gridOnly = entry.arguments?.getBoolean("grid") ?: false
                 TradesScreen(
                     vm,
+                    gridOnly = gridOnly,
                     showDividends = showDividends,
                     onShowDividendsChange = { showDividends = it },
                     onTradeClick = { nav.navigate(tradeRoute(it.id)) },
                     onDividendClick = { nav.navigate(dividendRoute(it.id)) },
                     onBack = { nav.popBackStack() },
-                    onAddTrade = { nav.navigate(tradeRoute()) },
+                    onAddTrade = { nav.navigate(tradeRoute(grid = gridOnly)) },
                     onAddDividend = { nav.navigate(dividendRoute()) },
                 )
             }

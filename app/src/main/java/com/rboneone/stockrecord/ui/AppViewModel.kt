@@ -726,6 +726,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         Market.entries.associateWith { MonthlyIncome.build(it, events, d) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+    /** 網格分頁的圖表：只算網格買賣的已實現損益（沒有股利） */
+    val gridMonthlyIncome: StateFlow<Map<Market, List<MonthIncome>>> = combine(trades, sellLots) { t, l ->
+        val events = Portfolio.realizedEvents(t.filter { it.grid }, emptyList(), l)
+        Market.entries.associateWith { MonthlyIncome.build(it, events, emptyList()) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     fun exportFileName(): String {
         val username = account.value?.username ?: "export"
         val day = LocalDate.now().toString().replace("-", "")

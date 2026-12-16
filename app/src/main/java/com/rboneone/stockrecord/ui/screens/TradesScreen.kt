@@ -54,6 +54,8 @@ import com.rboneone.stockrecord.ui.theme.ProfitRed
 @Composable
 fun TradesScreen(
     vm: AppViewModel,
+    /** true＝網格分頁的紀錄：只列網格的買賣，沒有股利 */
+    gridOnly: Boolean = false,
     showDividends: Boolean,
     onShowDividendsChange: (Boolean) -> Unit,
     onTradeClick: (Trade) -> Unit,
@@ -64,7 +66,8 @@ fun TradesScreen(
 ) {
     val swipe by vm.swipeNav.collectAsStateWithLifecycle()
     var addMenu by remember { mutableStateOf(false) }
-    val trades by vm.trades.collectAsStateWithLifecycle()
+    val allTrades by vm.trades.collectAsStateWithLifecycle()
+    val trades = if (gridOnly) allTrades.filter { it.grid } else allTrades
     val unspecified by vm.unspecifiedSells.collectAsStateWithLifecycle()
     val dividends by vm.dividends.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf<Market?>(null) }
@@ -74,12 +77,17 @@ fun TradesScreen(
 
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
-            "紀錄",
+            if (gridOnly) "網格紀錄" else "紀錄",
             navigationIcon = {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
             },
             actions = {
-                Box {
+                if (gridOnly) {
+                    TextButton(onClick = onAddTrade) {
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Text("新增")
+                    }
+                } else Box {
                     TextButton(onClick = { addMenu = true }) {
                         Icon(Icons.Filled.Add, contentDescription = null)
                         Text("新增")
@@ -91,13 +99,15 @@ fun TradesScreen(
                 }
             },
         )
-        TabRow(selectedTabIndex = if (showDividends) 1 else 0) {
+        // 網格紀錄沒有股利
+        val showDividends = showDividends && !gridOnly
+        if (!gridOnly) TabRow(selectedTabIndex = if (showDividends) 1 else 0) {
             Tab(selected = !showDividends, onClick = { onShowDividendsChange(false) }, text = { Text("買賣紀錄") })
             Tab(selected = showDividends, onClick = { onShowDividendsChange(true) }, text = { Text("股利紀錄") })
         }
         // 左滑／右滑切換買賣紀錄、股利紀錄（設定可關閉）；裡面的 return@Column 只結束這一塊內容
         Column(
-            Modifier.fillMaxSize().swipeToSwitch(swipe) { d -> onShowDividendsChange(d > 0) },
+            Modifier.fillMaxSize().swipeToSwitch(swipe && !gridOnly) { d -> onShowDividendsChange(d > 0) },
         ) {
         Row(
             Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
