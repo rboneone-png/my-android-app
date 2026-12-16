@@ -102,6 +102,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setDarkTheme(dark: Boolean) = app.setDarkTheme(dark)
     val swipeNav: StateFlow<Boolean> = app.swipeNav
     fun setSwipeNav(enabled: Boolean) = app.setSwipeNav(enabled)
+    val screenRotation: StateFlow<Boolean> = app.screenRotation
+    fun setScreenRotation(enabled: Boolean) = app.setScreenRotation(enabled)
     private val userId: String = requireNotNull(app.session.value) { "尚未登入" }.id
 
     private val db = app.database(userId)

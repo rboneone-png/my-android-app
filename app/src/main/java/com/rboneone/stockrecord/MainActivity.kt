@@ -1,5 +1,6 @@
 package com.rboneone.stockrecord
 
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.compose.setContent
@@ -27,6 +28,12 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         setContent {
             val dark by app.darkTheme.collectAsStateWithLifecycle()
+            // 螢幕翻轉：關閉（預設）時固定直向，開啟後跟著手機的自動旋轉設定
+            val rotation by app.screenRotation.collectAsStateWithLifecycle()
+            DisposableEffect(rotation) {
+                requestedOrientation = if (rotation) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                onDispose { }
+            }
             // 狀態列、導覽列圖示跟著配色模式：淺色用深色圖示、深色用淺色圖示
             DisposableEffect(dark) {
                 val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)

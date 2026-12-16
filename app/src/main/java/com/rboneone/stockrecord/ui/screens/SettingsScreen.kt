@@ -526,16 +526,22 @@ private fun ThemeSection(vm: AppViewModel) {
     }
 }
 
-/** 手勢切換：左右滑動切換分頁，預設開啟 */
+/** 切換設定：左右滑動切換分頁（預設開啟）、螢幕翻轉（預設關閉＝固定直向） */
 @Composable
 private fun SwipeSection(vm: AppViewModel) {
     val enabled by vm.swipeNav.collectAsStateWithLifecycle()
-    Section("手勢切換") {
+    val rotation by vm.screenRotation.collectAsStateWithLifecycle()
+    Section("切換設定") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("左右滑動切換分頁", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Switch(checked = enabled, onCheckedChange = { vm.setSwipeNav(it) })
         }
-        Hint("開啟時，可在觀察（觀察股票／指數／網格名單）、持股／月報酬／圖表（台股／美股）、資產配置（資產配置／CLEC）用手勢左滑或右滑切換；關閉後只能點上方標籤。預設為開啟。")
+        Hint("開啟時，可在觀察（觀察股票／指數／網格名單）、持股／月報酬／圖表（台股／美股）、資產配置（資產配置／CLEC／加減碼）用手勢左滑或右滑切換；關閉後只能點上方標籤。預設為開啟。")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("螢幕翻轉", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Switch(checked = rotation, onCheckedChange = { vm.setScreenRotation(it) })
+        }
+        Hint("關閉時，手機轉橫放畫面也不會跟著翻轉，固定直向顯示；開啟後會跟著手機的自動旋轉設定翻轉（橫向顯示）。預設為關閉。")
     }
 }
 

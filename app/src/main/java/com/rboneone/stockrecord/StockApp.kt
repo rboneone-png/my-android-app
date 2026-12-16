@@ -32,6 +32,16 @@ class StockApp : Application() {
     /** 左右滑動切換分頁：預設開啟。整個 App 共用 */
     val swipeNav: StateFlow<Boolean> get() = _swipeNav.asStateFlow()
 
+    private val _screenRotation by lazy { MutableStateFlow(appPrefs.getBoolean(KEY_SCREEN_ROTATION, false)) }
+
+    /** 允許螢幕翻轉（橫向顯示）：預設關閉＝固定直向。整個 App 共用 */
+    val screenRotation: StateFlow<Boolean> get() = _screenRotation.asStateFlow()
+
+    fun setScreenRotation(enabled: Boolean) {
+        appPrefs.edit().putBoolean(KEY_SCREEN_ROTATION, enabled).apply()
+        _screenRotation.value = enabled
+    }
+
     fun setSwipeNav(enabled: Boolean) {
         appPrefs.edit().putBoolean(KEY_SWIPE_NAV, enabled).apply()
         _swipeNav.value = enabled
@@ -122,6 +132,7 @@ class StockApp : Application() {
     companion object {
         private const val KEY_DARK_THEME = "dark_theme"
         private const val KEY_SWIPE_NAV = "swipe_nav"
+        private const val KEY_SCREEN_ROTATION = "screen_rotation"
         private const val LEGACY_DB = "stock.db"
         fun databaseName(userId: String) = "stock_$userId.db"
     }
