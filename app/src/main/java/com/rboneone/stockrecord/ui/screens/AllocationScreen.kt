@@ -186,7 +186,7 @@ private fun SummaryCard(a: AllocationView) {
             )
             if (a.missingFx) {
                 Text(
-                    "尚未取得美元匯率，美股暫不計入。請到持股總覽更新股價。",
+                    "尚未取得美元匯率，美股暫不計入。請到持股更新股價。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )

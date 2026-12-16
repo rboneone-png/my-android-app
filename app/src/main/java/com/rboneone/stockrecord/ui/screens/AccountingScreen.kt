@@ -135,7 +135,7 @@ fun AccountingScreen(
                     Item("質借歸還累計（本金＋利息，含今日）", twd(account.pledgeReturnTotal + account.pledgeInterestTotal))
                     when {
                         account.usMissingRate -> Text(
-                            "尚未取得美元匯率，美股買賣未計入，請到持股總覽更新股價。",
+                            "尚未取得美元匯率，美股買賣未計入，請到持股更新股價。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )

@@ -144,7 +144,7 @@ fun StockRecordApp(vm: AppViewModel) {
         },
         floatingActionButton = {
             if (currentTab == Tab.GRID) {
-                // 網格：只新增買賣（股利、分割到持股總覽操作）
+                // 網格：只新增買賣（股利、分割到持股操作）
                 FloatingActionButton(
                     onClick = { nav.navigate(tradeRoute(grid = true)) },
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -202,7 +202,7 @@ fun StockRecordApp(vm: AppViewModel) {
                     onOpenMonthly = { nav.navigate(MONTHLY_ROUTE) },
                 )
             }
-            // 網格：只含網格買賣的持股，操作同持股總覽
+            // 網格：只含網格買賣的持股，操作同持股
             composable(Tab.GRID.route) {
                 HoldingsScreen(
                     vm,
@@ -314,9 +314,9 @@ fun StockRecordApp(vm: AppViewModel) {
                     onDone = { nav.popBackStack(Tab.PLEDGE.route, inclusive = false) },
                 )
             }
-            // 月報酬：由持股總覽上方的「月報酬」按鈕進入
+            // 月報酬：由持股上方的「月報酬」按鈕進入
             composable(MONTHLY_ROUTE) { MonthlyReturnScreen(vm, onBack = { nav.popBackStack() }) }
-            // 紀錄由持股總覽上方的按鈕進入，不在下方導覽列
+            // 紀錄由持股上方的按鈕進入，不在下方導覽列
             composable(RECORDS_ROUTE) {
                 TradesScreen(
                     vm,

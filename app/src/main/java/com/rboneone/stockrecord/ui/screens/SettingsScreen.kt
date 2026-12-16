@@ -178,7 +178,7 @@ private fun RefreshSection(vm: AppViewModel) {
     Section("即時股價") {
         NumberField(
             text, { text = it; info = null },
-            "持股總覽自動刷新秒數",
+            "持股自動刷新秒數",
             supporting = "預設 ${SettingsRepository.DEFAULT_REFRESH_SECONDS} 秒，最少 ${SettingsRepository.MIN_REFRESH_SECONDS} 秒",
             modifier = Modifier.fillMaxWidth(),
         )

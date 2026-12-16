@@ -199,7 +199,7 @@ fun PledgeEditScreen(
             ReadOnlyField("股票名稱", name.ifBlank { "--" }, supporting = nameHint)
             // C. 股價：自動帶入
             ReadOnlyField("股價", price?.let { formatPrice(it) } ?: "--",
-                supporting = if (sym.isNotEmpty() && price == null) "尚未取得股價，可到持股總覽按更新" else null)
+                supporting = if (sym.isNotEmpty() && price == null) "尚未取得股價，可到持股按更新" else null)
             // D. 可質押股數、E. 可質押市值
             ReadOnlyField(
                 "可質押股數", available?.let { formatShares(it) } ?: "--",

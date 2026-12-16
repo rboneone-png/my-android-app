@@ -37,7 +37,7 @@ class SettingsRepository(context: Context, userId: String) {
     val settings: StateFlow<FeeSettings> = _settings.asStateFlow()
 
     private val _refreshSeconds = MutableStateFlow(prefs.getInt(KEY_REFRESH, DEFAULT_REFRESH_SECONDS))
-    /** 持股總覽自動刷新股價的秒數 */
+    /** 持股自動刷新股價的秒數 */
     val refreshSeconds: StateFlow<Int> = _refreshSeconds.asStateFlow()
 
     private val _cash = MutableStateFlow(prefs.double(KEY_CASH, 0.0))

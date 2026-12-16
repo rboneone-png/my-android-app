@@ -55,7 +55,7 @@ object Allocation {
             .filter { it.holding.isOpen }
             .map { p ->
                 val h = p.holding
-                // 沒有報價時以成本計算市值，和持股總覽一致
+                // 沒有報價時以成本計算市值，和持股一致
                 val value = p.marketValue ?: h.totalCost
                 val twd = when (h.market) {
                     Market.TW -> value

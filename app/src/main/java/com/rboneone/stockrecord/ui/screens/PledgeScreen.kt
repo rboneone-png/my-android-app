@@ -274,7 +274,7 @@ private fun SummaryCard(v: PledgeView, includeLeveraged: Boolean, onIncludeLever
             }
             if (v.missingQuotes > 0) {
                 Text(
-                    "有 ${v.missingQuotes} 檔股票尚未取得股價，請到持股總覽更新股價。",
+                    "有 ${v.missingQuotes} 檔股票尚未取得股價，請到持股更新股價。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )

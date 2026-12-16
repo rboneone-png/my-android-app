@@ -136,7 +136,7 @@ fun HoldingsScreen(
 
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
-            if (grid) "網格" else "持股總覽",
+            if (grid) "網格" else "持股",
             actions = {
                 // 月報酬在紀錄的左側（原本在底部導覽列）
                 if (!grid) TextButton(onClick = onOpenMonthly) { Text("月報酬") }
