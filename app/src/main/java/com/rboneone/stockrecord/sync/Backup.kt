@@ -78,6 +78,7 @@ object Backup {
                     .put("type", it.type.name).put("date", it.date).put("shares", it.shares).put("price", it.price)
                     .put("fee", it.fee).put("tax", it.tax).put("taxType", it.taxType.name).put("note", it.note)
                     .also { o -> it.fxRate?.let { r -> o.put("fxRate", r) } }
+                    .also { o -> if (it.grid) o.put("grid", true) }
             )
         }
         val dividends = JSONArray()
@@ -222,6 +223,7 @@ object Backup {
                     taxType = TaxType.valueOf(o.getString("taxType")),
                     note = o.optString("note"),
                     fxRate = if (o.has("fxRate") && !o.isNull("fxRate")) o.getDouble("fxRate") else null,
+                    grid = o.optBoolean("grid", false),
                 )
             }
         }

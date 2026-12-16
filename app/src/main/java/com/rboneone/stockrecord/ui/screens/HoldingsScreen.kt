@@ -93,10 +93,15 @@ fun HoldingsScreen(
     onCategorize: () -> Unit,
     onOpenCharts: () -> Unit,
     onOpenRecords: () -> Unit,
+    onOpenMonthly: () -> Unit,
+    /** true＝網格分頁：只顯示網格買賣的持股 */
+    grid: Boolean = false,
 ) {
     val swipe by vm.swipeNav.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
-    val portfolio by vm.portfolio.collectAsStateWithLifecycle()
+    val mainPortfolio by vm.portfolio.collectAsStateWithLifecycle()
+    val gridPortfolio by vm.gridPortfolio.collectAsStateWithLifecycle()
+    val portfolio = if (grid) gridPortfolio else mainPortfolio
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val refreshSeconds by vm.refreshSeconds.collectAsStateWithLifecycle()
@@ -131,8 +136,10 @@ fun HoldingsScreen(
 
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
-            "持股總覽",
+            if (grid) "網格" else "持股總覽",
             actions = {
+                // 月報酬在紀錄的左側（原本在底部導覽列）
+                if (!grid) TextButton(onClick = onOpenMonthly) { Text("月報酬") }
                 TextButton(onClick = onOpenRecords) { Text("紀錄") }
                 TextButton(onClick = { hidden = !hidden }) { Text(if (hidden) "顯示" else "隱藏") }
                 IconButton(onClick = onOpenCharts) {
@@ -178,7 +185,7 @@ fun HoldingsScreen(
             val summary = view?.summary(market)
             if (view == null || summary == null) {
                 LazyColumn(Modifier.fillMaxSize()) {
-                    if (view != null) item { EmptyHint("${market.label}還沒有任何紀錄\n按右下角的 + 新增") }
+                    if (view != null) item { EmptyHint(if (grid) "${market.label}還沒有網格買賣\n按右下角的 + 新增網格買賣" else "${market.label}還沒有任何紀錄\n按右下角的 + 新增") }
                 }
             } else {
                 MarketList(
@@ -186,7 +193,7 @@ fun HoldingsScreen(
                     savedOrder = holdingOrder[market].orEmpty(),
                     onOrderChanged = { vm.setHoldingOrder(market, it) },
                     categories = categories,
-                    pledgedShares = if (market == Market.TW) pledgedShares else emptyMap(),
+                    pledgedShares = if (market == Market.TW && !grid) pledgedShares else emptyMap(),
                 )
             }
         }

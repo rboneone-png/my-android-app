@@ -64,7 +64,7 @@ private val HighlightBorder = Color(0xFF4DD0C4)
 private enum class ReturnMode(val label: String) { MONTHLY("月報酬"), TREND("資產走勢") }
 
 @Composable
-fun MonthlyReturnScreen(vm: AppViewModel) {
+fun MonthlyReturnScreen(vm: AppViewModel, onBack: (() -> Unit)? = null) {
     val swipe by vm.swipeNav.collectAsStateWithLifecycle()
     val state by vm.month.collectAsStateWithLifecycle()
     var market by rememberSaveable { mutableStateOf(Market.TW) }
@@ -93,7 +93,14 @@ fun MonthlyReturnScreen(vm: AppViewModel) {
     LaunchedEffect(quotes, mode) { if (mode == ReturnMode.MONTHLY) vm.refreshMonthLive() }
 
     Column(Modifier.fillMaxSize()) {
-        ScreenTopBar("月報酬")
+        ScreenTopBar(
+            "月報酬",
+            navigationIcon = {
+                if (onBack != null) IconButton(onClick = onBack) {
+                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                }
+            },
+        )
         TabRow(selectedTabIndex = market.ordinal) {
             Market.entries.forEach { m ->
                 Tab(selected = market == m, onClick = { market = m }, text = { Text(m.label) })

@@ -81,4 +81,37 @@ class LotPortfolioTest {
         val e = Portfolio.realizedEvents(listOf(t(1, TradeType.BUY, 1, 1000.0, 100.0), sell), listOf(d), listOf(SellLot(1, 10, -7, 100.0))).single()
         assertTrue(e.specified); assertEquals(0.0, e.cost, 1e-9)
     }
+
+    // 網格與一般持股各自一個池子
+    private fun g(id: Long, type: TradeType, date: Long, shares: Double, price: Double) =
+        t(id, type, date, shares, price).copy(grid = true)
+
+    @Test fun gridSell_usesGridLots_andNormalSellUsesNormalLots() {
+        val all = listOf(
+            t(1, TradeType.BUY, 1, 1000.0, 100.0),       // 一般
+            g(2, TradeType.BUY, 2, 1000.0, 80.0),        // 網格
+            g(3, TradeType.SELL, 5, 1000.0, 90.0),       // 網格賣出：只賣網格那批（成本 80,000）
+            t(4, TradeType.SELL, 6, 500.0, 110.0),       // 一般賣出：賣一般那批（成本 @100）
+        )
+        val events = Portfolio.realizedEvents(all).associateBy { it.sellId }
+        assertEquals(10_000.0, events.getValue(3).pnl, 1e-6)
+        assertEquals(5_000.0, events.getValue(4).pnl, 1e-6)
+        val h = Portfolio.build(all).single()
+        assertEquals(500.0, h.shares, 0.0)
+        assertEquals(50_000.0, h.totalCost, 1e-6)
+        // 網格分頁只看網格買賣
+        val grid = Portfolio.build(all.filter { it.grid }).single()
+        assertEquals(0.0, grid.shares, 0.0)
+        assertEquals(10_000.0, grid.realizedPnl, 1e-6)
+    }
+
+    @Test fun openLots_andShortage_arePerPool() {
+        val all = listOf(t(1, TradeType.BUY, 1, 1000.0, 100.0), g(2, TradeType.BUY, 2, 1000.0, 80.0))
+        assertEquals(listOf(1L), Portfolio.openLots(all, emptyList(), emptyList(), Market.TW, "2330", grid = false).map { it.buyId })
+        assertEquals(listOf(2L), Portfolio.openLots(all, emptyList(), emptyList(), Market.TW, "2330", grid = true).map { it.buyId })
+        // 一般賣出 1500 股：一般池只有 1000 股 → 不足；網格池一樣只有 1000 股
+        val sell = t(3, TradeType.SELL, 5, 1500.0, 90.0)
+        assertEquals(true, Portfolio.firstShortage(all + sell, emptyList(), Market.TW, "2330", grid = false) != null)
+        assertEquals(null, Portfolio.firstShortage(all + sell.copy(grid = true, shares = 1000.0), emptyList(), Market.TW, "2330", grid = true))
+    }
 }

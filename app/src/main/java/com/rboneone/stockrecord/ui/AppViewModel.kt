@@ -160,6 +160,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** 網格分頁：只含網格買賣的持股（沒有股利），報價與估值方式同持股總覽 */
+    val gridPortfolio: StateFlow<PortfolioView?> = combine(
+        trades, sellLots,
+        marketRepository.observeQuotes(),
+        marketRepository.observeInfo(),
+        settings,
+    ) { allTrades, lots, quotes, infos, settings ->
+        val gridTrades = allTrades.filter { it.grid }
+        Valuation.build(
+            holdings = Portfolio.build(gridTrades, emptyList(), lots),
+            quotes = quotes.associateBy { it.market to it.symbol },
+            names = infos.associate { (it.market to it.symbol) to it.name },
+            settings = settings,
+            trades = gridTrades,
+            dividends = emptyList(),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     // ---- 資產配置 ----
 
     val categories: StateFlow<Map<Pair<Market, String>, AssetCategory>> = categoryDao.observeAll()

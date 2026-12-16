@@ -226,6 +226,15 @@ private fun TradeRow(t: Trade, unspecifiedLot: Boolean, onClick: () -> Unit) {
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                 )
+                if (t.grid) {
+                    Text(
+                        "網格", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(end = 6.dp)
+                            .background(MaterialTheme.colorScheme.secondaryContainer, androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp),
+                    )
+                }
                 if (unspecifiedLot) {
                     // 舊版本留下的賣出：還沒指定賣的是哪一批買進，點進去可以選
                     Text(

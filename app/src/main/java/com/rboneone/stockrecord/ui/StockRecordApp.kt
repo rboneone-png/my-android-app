@@ -82,16 +82,17 @@ private enum class Tab(val route: String, val label: String, val icon: ImageVect
     WATCH("watch", "觀察", Icons.Filled.Star),
     ALLOCATION("allocation", "配置", iconRes = R.drawable.ic_pie_chart),
     PLEDGE("pledge", "質押", iconRes = R.drawable.ic_pledge),
-    MONTHLY("monthly", "月報酬", Icons.Filled.DateRange),
+    GRID("grid", "網格", iconRes = R.drawable.ic_grid),
     ACCOUNTING("accounting", "帳務", iconRes = R.drawable.ic_wallet),
     SETTINGS("settings", "設定", Icons.Filled.Settings),
 }
 
 private const val RECORDS_ROUTE = "records"
+private const val MONTHLY_ROUTE = "monthly"
 private const val ALERTS_ROUTE = "alerts"
 private const val SPLIT_PICK_ROUTE = "split-pick"
 private const val PLEDGE_PICK_ROUTE = "pledge-pick"
-private fun tradeRoute(id: Long = 0) = "trade/$id"
+private fun tradeRoute(id: Long = 0, grid: Boolean = false) = "trade/$id?grid=$grid"
 private fun dividendRoute(id: Long = 0) = "dividend/$id"
 
 @Composable
@@ -142,6 +143,14 @@ fun StockRecordApp(vm: AppViewModel) {
             }
         },
         floatingActionButton = {
+            if (currentTab == Tab.GRID) {
+                // 網格：只新增買賣（股利、分割到持股總覽操作）
+                FloatingActionButton(
+                    onClick = { nav.navigate(tradeRoute(grid = true)) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) { Icon(Icons.Filled.Add, contentDescription = "新增網格買賣") }
+            }
             if (currentTab == Tab.HOLDINGS) {
                 Box {
                     FloatingActionButton(
@@ -190,6 +199,23 @@ fun StockRecordApp(vm: AppViewModel) {
                     },
                     onOpenCharts = { nav.navigate("charts") },
                     onOpenRecords = { nav.navigate(RECORDS_ROUTE) },
+                    onOpenMonthly = { nav.navigate(MONTHLY_ROUTE) },
+                )
+            }
+            // 網格：只含網格買賣的持股，操作同持股總覽
+            composable(Tab.GRID.route) {
+                HoldingsScreen(
+                    vm,
+                    onCategorize = {
+                        nav.navigate(Tab.ALLOCATION.route) {
+                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenCharts = { nav.navigate("charts") },
+                    onOpenRecords = { nav.navigate(RECORDS_ROUTE) },
+                    onOpenMonthly = { nav.navigate(MONTHLY_ROUTE) },
+                    grid = true,
                 )
             }
             // 帳務管理在底部導覽列（原本通知的位置）
@@ -288,7 +314,8 @@ fun StockRecordApp(vm: AppViewModel) {
                     onDone = { nav.popBackStack(Tab.PLEDGE.route, inclusive = false) },
                 )
             }
-            composable(Tab.MONTHLY.route) { MonthlyReturnScreen(vm) }
+            // 月報酬：由持股總覽上方的「月報酬」按鈕進入
+            composable(MONTHLY_ROUTE) { MonthlyReturnScreen(vm, onBack = { nav.popBackStack() }) }
             // 紀錄由持股總覽上方的按鈕進入，不在下方導覽列
             composable(RECORDS_ROUTE) {
                 TradesScreen(
@@ -321,12 +348,16 @@ fun StockRecordApp(vm: AppViewModel) {
                 )
             }
             composable(
-                "trade/{id}",
-                arguments = listOf(navArgument("id") { type = NavType.LongType }),
+                "trade/{id}?grid={grid}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.LongType },
+                    navArgument("grid") { type = NavType.BoolType; defaultValue = false },
+                ),
             ) { entry ->
                 TradeEditScreen(
                     vm = vm,
                     tradeId = entry.arguments?.getLong("id") ?: 0,
+                    initialGrid = entry.arguments?.getBoolean("grid") ?: false,
                     onDone = { nav.popBackStack() },
                 )
             }

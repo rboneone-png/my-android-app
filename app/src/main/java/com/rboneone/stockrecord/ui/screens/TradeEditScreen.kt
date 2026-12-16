@@ -66,7 +66,7 @@ private const val DAY_MILLIS = 86_400_000L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
+fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit, initialGrid: Boolean = false) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val trades by vm.trades.collectAsStateWithLifecycle()
     val dividends by vm.dividends.collectAsStateWithLifecycle()
@@ -77,6 +77,8 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
     var loaded by rememberSaveable { mutableStateOf(isNew) }
     var market by rememberSaveable { mutableStateOf(Market.TW) }
     var type by rememberSaveable { mutableStateOf(TradeType.BUY) }
+    // 網格交易：只算在「網格」分頁；賣出時網格與一般持股各自挑自己的買進批次
+    var grid by rememberSaveable { mutableStateOf(initialGrid) }
     var symbol by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var date by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
@@ -108,7 +110,7 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
         val t = vm.getTrade(tradeId) ?: return@LaunchedEffect
         original = t
         if (!loaded) {
-            market = t.market; type = t.type; symbol = t.symbol; name = t.name; date = t.date
+            market = t.market; type = t.type; grid = t.grid; symbol = t.symbol; name = t.name; date = t.date
             sharesText = plainNumber(t.shares); priceText = plainNumber(t.price)
             taxType = t.taxType; feeText = plainNumber(t.fee); taxText = plainNumber(t.tax)
             note = t.note
@@ -151,10 +153,10 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
         if (sym.isEmpty() || qty == null || qty <= 0 || (isNew && type != TradeType.SELL)) return@run null
         val candidate = Trade(
             id = tradeId, market = market, symbol = sym, name = "", type = type, date = date,
-            shares = qty, price = price ?: 1.0, fee = 0.0, tax = 0.0,
+            shares = qty, price = price ?: 1.0, fee = 0.0, tax = 0.0, grid = grid,
         )
         val after = trades.filter { it.id != tradeId } + candidate
-        val s = Portfolio.firstShortage(after, dividends, market, sym) ?: return@run null
+        val s = Portfolio.firstShortage(after, dividends, market, sym, grid) ?: return@run null
         val action = if (isNew) "新增" else "儲存"
         if (type == TradeType.SELL && s.date == date) {
             "股數不足：${formatDate(date)} 當日可賣 ${formatShares(s.available)} 股，賣出合計 ${formatShares(s.sold)} 股，無法$action"
@@ -168,19 +170,19 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
     val pledgeText: String? = run {
         val sym = symbol.trim().uppercase()
         val qty = shares
-        if (type != TradeType.SELL || market != Market.TW || sym.isEmpty() || qty == null || qty <= 0) return@run null
+        if (type != TradeType.SELL || market != Market.TW || grid || sym.isEmpty() || qty == null || qty <= 0) return@run null
         val pledged = com.rboneone.stockrecord.domain.PledgeCalculator.pledgedOn(pledges, sym, date)
-        val others = trades.filter { it.id != tradeId && it.market == market && it.symbol == sym }
+        val others = trades.filter { it.id != tradeId && it.market == market && it.symbol == sym && !it.grid }
         val held = Portfolio.sharesOn(others, dividends.filter { it.market == market && it.symbol == sym }, date)
         com.rboneone.stockrecord.domain.PledgeCalculator.sellPledgeError(pledged, held, qty)
     }
     val blockText = shortageText ?: pledgeText
 
     // 賣出：這檔股票還沒賣掉的買進批次（編輯時，這筆自己選的批次算回來），只列賣出日期以前買進的
-    val openLots = remember(trades, dividends, sellLots, market, symbol, tradeId, date, type) {
+    val openLots = remember(trades, dividends, sellLots, market, symbol, tradeId, date, type, grid) {
         val sym = symbol.trim().uppercase()
         if (type == TradeType.SELL && sym.isNotEmpty()) {
-            Portfolio.openLots(trades, dividends, sellLots, market, sym, excludeSellId = tradeId).filter { it.date <= date }
+            Portfolio.openLots(trades, dividends, sellLots, market, sym, excludeSellId = tradeId, grid = grid).filter { it.date <= date }
         } else emptyList()
     }
     val pickedTotal = picked.values.sum()
@@ -224,6 +226,7 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
                 taxType = taxType,
                 note = note.trim(),
                 fxRate = if (market == Market.US) fxText.toAmountOrNull()?.takeIf { it > 0 } else null,
+                grid = grid,
             ),
             // 賣出：有選批次就一併存起來；舊版本留下的賣出沒選就不動
             lots = if (type == TradeType.SELL && picked.isNotEmpty()) picked.map { it.key to it.value } else null,
@@ -258,6 +261,16 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
                 if (symbol.isNotBlank()) nameManual = false
             }
             ChipRow(TradeType.entries, type, { it.label }) { type = it }
+            // 網格交易：勾選後這筆只算在「網格」分頁（舊紀錄可以在這裡改成網格）
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("網格交易", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                androidx.compose.material3.Switch(checked = grid, onCheckedChange = { grid = it; picked.clear(); error = null })
+            }
+            Text(
+                if (grid) "這筆算在「網格」分頁；賣出時只能選網格買進的批次。"
+                else "這筆算在一般持股；賣出時不能選網格買進的批次。",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             OutlinedTextField(
                 value = symbol,
@@ -397,7 +410,7 @@ fun TradeEditScreen(vm: AppViewModel, tradeId: Long, onDone: () -> Unit) {
     if (confirmDelete) {
         // 刪掉買進後，後面的賣出可能股數不足，不能刪
         val deleteShortage = original?.let { o ->
-            Portfolio.firstShortage(trades.filter { it.id != tradeId }, dividends, o.market, o.symbol)
+            Portfolio.firstShortage(trades.filter { it.id != tradeId }, dividends, o.market, o.symbol, o.grid)
         }
         AlertDialog(
             onDismissRequest = { confirmDelete = false },

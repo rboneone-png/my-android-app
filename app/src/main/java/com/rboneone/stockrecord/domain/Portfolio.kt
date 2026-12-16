@@ -101,17 +101,19 @@ object Portfolio {
         market: Market,
         symbol: String,
         excludeSellId: Long = 0,
+        /** true＝網格買進的批次；false＝一般持股（賣出只能賣同一邊的批次） */
+        grid: Boolean = false,
     ): List<OpenLot> =
         buildOne(
             market, symbol,
             trades.filter { it.market == market && it.symbol == symbol && it.id != excludeSellId },
             dividends.filter { it.market == market && it.symbol == symbol },
             sellLots.filter { it.sellId != excludeSellId },
-        ).lots.filter { it.shares > EPSILON }
+        ).lots.filter { it.shares > EPSILON && it.grid == grid }
             .map { OpenLot(it.id, it.date, it.price, it.shares, it.unitCost) }
             .sortedWith(compareBy({ it.date }, { it.buyId }))
 
-    private class Lot(val id: Long, val date: Long, val price: Double, var shares: Double, val unitCost: Double)
+    private class Lot(val id: Long, val date: Long, val price: Double, var shares: Double, val unitCost: Double, val grid: Boolean = false)
 
     private class Built(val holding: Holding, val events: List<RealizedEvent>, val lots: List<Lot>)
 
@@ -146,7 +148,7 @@ object Portfolio {
                     when (t.type) {
                         TradeType.BUY -> {
                             shares += t.shares
-                            lots += Lot(t.id, t.date, t.price, t.shares, if (t.shares > 0) (t.amount + t.fee) / t.shares else 0.0)
+                            lots += Lot(t.id, t.date, t.price, t.shares, if (t.shares > 0) (t.amount + t.fee) / t.shares else 0.0, t.grid)
                         }
                         TradeType.SELL -> {
                             // 指定的批次要全部對得上（批次存在、剩餘股數夠、合計等於賣出股數）才採用，否則先進先出
@@ -156,7 +158,7 @@ object Portfolio {
                                 Math.abs(sum - t.shares) < 1e-6 &&
                                     picked.groupBy { it.buyId }.all { (id, list) ->
                                         val lot = lots.firstOrNull { it.id == id }
-                                        lot != null && lot.date <= t.date && list.sumOf { it.shares } <= lot.shares + 1e-6
+                                        lot != null && lot.date <= t.date && lot.grid == t.grid && list.sumOf { it.shares } <= lot.shares + 1e-6
                                     }
                             }
                             var costOut = 0.0
@@ -168,7 +170,8 @@ object Portfolio {
                                 }
                             } else {
                                 var need = t.shares
-                                for (lot in lots.sortedWith(compareBy({ it.date }, { it.id }))) {
+                                // 網格與一般持股各自一個池子：先賣同一池子最早的批次，不夠才動用另一池
+                                for (lot in lots.sortedWith(compareBy({ it.grid != t.grid }, { it.date }, { it.id }))) {
                                     if (need <= EPSILON) break
                                     if (lot.shares <= EPSILON) continue
                                     val take = minOf(lot.shares, need)
@@ -207,9 +210,11 @@ object Portfolio {
         dividends: List<Dividend>,
         market: Market,
         symbol: String,
+        /** 網格與一般持股各自檢查：網格賣出只和網格買進比；配股算在一般持股 */
+        grid: Boolean = false,
     ): ShareShortage? {
-        val ts = trades.filter { it.market == market && it.symbol == symbol }
-        val ds = dividends.filter { it.market == market && it.symbol == symbol }
+        val ts = trades.filter { it.market == market && it.symbol == symbol && it.grid == grid }
+        val ds = if (grid) emptyList() else dividends.filter { it.market == market && it.symbol == symbol }
         var balance = 0.0
         for (day in (ts.map { it.date } + ds.map { it.date }).distinct().sorted()) {
             val bought = ts.filter { it.date == day && it.type == TradeType.BUY }.sumOf { it.shares }
