@@ -68,6 +68,9 @@ fun TradesScreen(
     var addMenu by remember { mutableStateOf(false) }
     val allTrades by vm.trades.collectAsStateWithLifecycle()
     val trades = if (gridOnly) allTrades.filter { it.grid } else allTrades
+    val sellLots by vm.sellLots.collectAsStateWithLifecycle()
+    val byStock = gridOnly && vm.gridGroupByStock.collectAsStateWithLifecycle().value
+    var openedStocks by rememberSaveable { mutableStateOf(setOf<String>()) }
     val unspecified by vm.unspecifiedSells.collectAsStateWithLifecycle()
     val dividends by vm.dividends.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf<Market?>(null) }
@@ -140,6 +143,38 @@ fun TradesScreen(
             }
         } else {
             val shown = trades.filter { filter == null || it.market == filter }
+            if (byStock) {
+                // 依股票群組：只列還持有的網格股票；裡面是尚未賣掉的買進紀錄，買進價由低到高
+                val dividendsAll = dividends
+                val groups = shown.groupBy { it.market to it.symbol }.mapNotNull { (key, list) ->
+                    val open = com.rboneone.stockrecord.domain.Portfolio
+                        .openLots(allTrades, dividendsAll, sellLots, key.first, key.second, grid = true)
+                        .map { it.buyId }.toSet()
+                    val buys = list.filter { it.type == TradeType.BUY && it.id in open }.sortedWith(compareBy({ it.price }, { it.date }, { it.id }))
+                    if (buys.isEmpty()) null else key to buys
+                }.sortedBy { it.first.second }
+                if (groups.isEmpty()) {
+                    EmptyHint("沒有持有中的網格股票")
+                    return@Column
+                }
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    groups.forEach { (key, buys) ->
+                        val id = "${key.first.name}:${key.second}"
+                        val open = id in openedStocks
+                        val title = buys.first().let { "${it.symbol} ${it.name.takeIf { n -> n != it.symbol } ?: ""}".trim() }
+                        item(key = "sh$id") {
+                            TextHeader(title, buys.size, open) {
+                                openedStocks = if (open) openedStocks - id else openedStocks + id
+                            }
+                        }
+                        if (open) items(buys, key = { it.id }) { TradeRow(it, it.id in unspecified, onClick = { onTradeClick(it) }) }
+                    }
+                }
+                return@Column
+            }
             if (shown.isEmpty()) {
                 EmptyHint("沒有交易紀錄")
                 return@Column
@@ -165,7 +200,12 @@ fun TradesScreen(
 
 /** 日期分組列：點一下展開／收合，右側顯示當天筆數 */
 @Composable
-private fun DateHeader(date: Long, count: Int, expanded: Boolean, onToggle: () -> Unit) {
+private fun DateHeader(date: Long, count: Int, expanded: Boolean, onToggle: () -> Unit) =
+    TextHeader(formatDate(date), count, expanded, onToggle)
+
+/** 分組列（日期或股票）：點一下展開／收合，右側顯示筆數 */
+@Composable
+private fun TextHeader(title: String, count: Int, expanded: Boolean, onToggle: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -179,7 +219,7 @@ private fun DateHeader(date: Long, count: Int, expanded: Boolean, onToggle: () -
             contentDescription = null,
         )
         Text(
-            formatDate(date),
+            title,
             Modifier.weight(1f).padding(start = 4.dp),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,

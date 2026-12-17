@@ -531,6 +531,7 @@ private fun ThemeSection(vm: AppViewModel) {
 private fun SwipeSection(vm: AppViewModel) {
     val enabled by vm.swipeNav.collectAsStateWithLifecycle()
     val rotation by vm.screenRotation.collectAsStateWithLifecycle()
+    val byStock by vm.gridGroupByStock.collectAsStateWithLifecycle()
     Section("切換設定") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("左右滑動切換分頁", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -542,6 +543,11 @@ private fun SwipeSection(vm: AppViewModel) {
             Switch(checked = rotation, onCheckedChange = { vm.setScreenRotation(it) })
         }
         Hint("關閉時，手機轉橫放畫面也不會跟著翻轉，固定直向顯示；開啟後會跟著手機的自動旋轉設定翻轉（橫向顯示）。預設為關閉。")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("網格紀錄依股票群組", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Switch(checked = byStock, onCheckedChange = { vm.setGridGroupByStock(it) })
+        }
+        Hint("網格分頁的紀錄預設依買進日期群組。開啟後改依股票群組：只列還持有的網格股票，展開後是尚未賣出的買進紀錄，依買進價由低到高排列；股票全部賣出後就不再顯示。預設為關閉。")
     }
 }
 

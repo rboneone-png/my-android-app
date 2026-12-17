@@ -37,6 +37,16 @@ class StockApp : Application() {
     /** 允許螢幕翻轉（橫向顯示）：預設關閉＝固定直向。整個 App 共用 */
     val screenRotation: StateFlow<Boolean> get() = _screenRotation.asStateFlow()
 
+    private val _gridGroupByStock by lazy { MutableStateFlow(appPrefs.getBoolean(KEY_GRID_GROUP_STOCK, false)) }
+
+    /** 網格紀錄的群組方式：true＝依股票群組、false＝依買進日期群組（預設）。整個 App 共用 */
+    val gridGroupByStock: StateFlow<Boolean> get() = _gridGroupByStock.asStateFlow()
+
+    fun setGridGroupByStock(byStock: Boolean) {
+        appPrefs.edit().putBoolean(KEY_GRID_GROUP_STOCK, byStock).apply()
+        _gridGroupByStock.value = byStock
+    }
+
     fun setScreenRotation(enabled: Boolean) {
         appPrefs.edit().putBoolean(KEY_SCREEN_ROTATION, enabled).apply()
         _screenRotation.value = enabled
@@ -133,6 +143,7 @@ class StockApp : Application() {
         private const val KEY_DARK_THEME = "dark_theme"
         private const val KEY_SWIPE_NAV = "swipe_nav"
         private const val KEY_SCREEN_ROTATION = "screen_rotation"
+        private const val KEY_GRID_GROUP_STOCK = "grid_group_stock"
         private const val LEGACY_DB = "stock.db"
         fun databaseName(userId: String) = "stock_$userId.db"
     }
