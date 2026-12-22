@@ -42,7 +42,7 @@ class AlertChecker(private val app: StockApp) {
             val sign = if (change > 0) "+" else ""
             val title = "${alert.name} ${alert.symbol} ${alert.conditionText()}"
             val text = buildString {
-                append("現價 ${"%,.2f".format(q.price)}，漲跌 $sign${"%,.2f".format(change)}（$sign${"%.2f".format(pct)}%）")
+                append("現價 ${com.rboneone.stockrecord.ui.formatPrice(q.price)}，漲跌 $sign${com.rboneone.stockrecord.ui.formatPrice(change)}（$sign${"%.2f".format(pct)}%）")
                 if (multiUser && username != null) append("\n帳號：$username")
             }
             AlertNotifier.notify(app, "$userId/${alert.id}".hashCode(), title, text)
@@ -80,8 +80,8 @@ class AlertChecker(private val app: StockApp) {
             val sign = if (change > 0) "+" else ""
             val title = "網格通知：${item.name} ${item.symbol} ${if (sig.up) "上漲到${level.label}（賣點）" else "下跌到${level.label}（買點）"}"
             val text = buildString {
-                append("${level.label}（2 年最高點下跌 ${com.rboneone.stockrecord.ui.plainNumber(level.dropPct)}%）股價 ${"%,.2f".format(level.price)}，")
-                append("現價 ${"%,.2f".format(q.price)}，今日 $sign${"%,.2f".format(change)}（$sign${"%.2f".format(pct)}%）")
+                append("${level.label}（2 年最高點下跌 ${com.rboneone.stockrecord.ui.plainNumber(level.dropPct)}%）股價 ${com.rboneone.stockrecord.ui.formatPrice(level.price)}，")
+                append("現價 ${com.rboneone.stockrecord.ui.formatPrice(q.price)}，今日 $sign${com.rboneone.stockrecord.ui.formatPrice(change)}（$sign${"%.2f".format(pct)}%）")
                 append("\n基準價已換成 ${level.label}，繼續走到下一個技術點才會再提醒")
                 if (username != null) append("\n帳號：$username")
             }

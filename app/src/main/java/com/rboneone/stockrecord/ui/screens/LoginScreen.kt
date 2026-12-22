@@ -105,6 +105,12 @@ fun LoginScreen(app: StockApp) {
                     else -> BackupLoginForm(app)
                 }
             }
+            val exitContext = androidx.compose.ui.platform.LocalContext.current
+            OutlinedButton(
+                onClick = { (exitContext as? android.app.Activity)?.finishAffinity() },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            ) { Text("結束程式") }
+            Spacer(Modifier.height(24.dp))
         }
     }
 }

@@ -8,7 +8,8 @@ fun formatMoney(market: Market, value: Double): String = when (market) {
     Market.US -> "US$ %,.2f".format(value)
 }
 
-fun formatPrice(value: Double): String = "%,.2f".format(value)
+fun formatPrice(value: Double): String =
+    if (kotlin.math.abs(value) >= 1000.0) "%,.0f".format(value) else "%,.2f".format(value)
 
 fun formatShares(value: Double): String =
     if (value % 1.0 == 0.0) "%,.0f".format(value)
@@ -30,7 +31,7 @@ fun formatDate(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).toString
 
 fun String.toAmountOrNull(): Double? = replace(",", "").trim().toDoubleOrNull()
 
-fun formatSignedPrice(value: Double): String = (if (value > 0.0001) "+" else "") + "%,.2f".format(value)
+fun formatSignedPrice(value: Double): String = (if (value > 0.0001) "+" else "") + formatPrice(value)
 
 fun formatPct(value: Double): String = (if (value > 0.0001) "+" else "") + "%.2f%%".format(value)
 
